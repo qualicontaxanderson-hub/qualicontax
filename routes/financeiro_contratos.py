@@ -278,6 +278,7 @@ def _guardar_contato(dados, f):
 # honorário (fin_contratos) nasce ATIVO → Enviar para assinatura → ENVIADO → ASSINADO.
 MONTAR = 'financeiro.contratos.montar'
 APROVAR = 'financeiro.lancamentos.aprovar'
+ALTERAR = 'financeiro.contratos.alterar'      # 30/11/2026: alterar contrato aprovado/enviado sem assinatura (ação ALTERAR do perfil)
 ROTULO = {'RASCUNHO': 'Rascunho', 'APROVACAO': 'Aguardando aprovação', 'APROVADO': 'Aprovado · pronto para enviar',
           'ENVIADO': 'Aguardando assinatura', 'ASSINADO': 'Assinado', 'CANCELADO': 'Cancelado'}
 # cor e ícone da janela do contrato, no molde da janela da cobrança / do orçamento (23/11/2026)
@@ -766,6 +767,7 @@ def contrato_ver(cid):
             a['wa_link'] = _wa_link(a['fone'], a['texto_wa'])
     cls, ico = STATUS_CLS.get(c['status'], ('tx-perd', 'fa-circle'))
     return render_template('financeiro/contrato_ver.html', c=c, assinantes=ass, ROTULO=ROTULO, aprov=_aprovador(), admin=current_user.is_admin(), cls=cls, ico=ico,
+                           pode_alterar=current_user.has_permission(ALTERAR),
                            eventos=_eventos(c, ass), n_assinados=sum(1 for a in ass if a['assinado_em']),
                            meu=c.get('criado_por') == current_user.id, montado=PrestContrato.montar(c['dados']), hoje=date.today(), AREAS=AREAS, brl=brl,
                            SIGN_Q=SIGNATARIOS_QUALICONTAX, bancos=_bancos_cobranca() if c['status'] in ('APROVACAO', 'RASCUNHO') else [])
@@ -932,6 +934,8 @@ def contrato_reabrir(cid):
     """ALTERAR um contrato já aprovado (ou enviado) que ninguém assinou: volta para RASCUNHO, abre o formulário, e depois é
     aprovar de novo e enviar. Anderson (27/11/2026): "vamos fazer só editar e cancelar só o admin, senão vamos ficar com muitos
     contratos" — caso do Posto Castelândia: dois sócios no contrato, só um ficou. Só o administrador.
+    30/11/2026 — Anderson: "Para o Guilherme não aparece o Alterar contrato, onde eu libero isso?" Virou a ação ALTERAR do
+    cartão "Contratos e propostas de serviços" em Configurações › Perfis (financeiro.contratos.alterar). Cancelar segue só admin.
     O honorário criado na aprovação FICA: na reaprovação, _honorario_do_contrato o acerta com os dados novos se nenhuma cobrança
     saiu dele. O PDF congelado no envio e a data de assinatura deixam de valer; os links que o cliente recebeu param de funcionar
     até o novo envio (status RASCUNHO). Tudo que a aprovação anterior registrou fica em dados['reaberturas']."""
@@ -939,8 +943,8 @@ def contrato_reabrir(cid):
     if not c:
         abort(404)
     volta = redirect(url_for('financeiro.contrato_ver', cid=cid))
-    if not current_user.is_admin():
-        flash('Só o administrador altera um contrato já aprovado.', 'warning')
+    if not current_user.has_permission(ALTERAR):
+        flash('Seu perfil não altera contrato já aprovado. Peça ao administrador a alteração ou a ação ALTERAR em Contratos e propostas.', 'warning')
         return volta
     if c['status'] not in ('APROVADO', 'ENVIADO'):
         flash('Só contrato aprovado ou enviado, ainda sem assinatura, volta para alteração.', 'warning')

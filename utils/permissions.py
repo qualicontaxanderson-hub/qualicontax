@@ -211,8 +211,11 @@ DEPARTAMENTOS_PERMISSOES = [
         # 18/11/2026 — Anderson: honorário da equipe só "mediante o Contrato de Prestação de Serviços... com o Contrato
         # apareceria para a Aprovação"; aprovado, o honorário passa a valer e o contrato vai para o cliente assinar.
         # 25/11/2026: a proposta de serviços usa a mesma caixa (quem monta contrato monta proposta).
+        # 30/11/2026 — Anderson: "Para o Guilherme não aparece o Alterar contrato, onde eu libero isso?... Tinha que ter
+        # aqui um botão". Era só-admin no código; agora é a ação ALTERAR deste cartão (o admin sempre pode).
         {'id': 'ctr', 'nome': 'Contratos e propostas de serviços',
-         'inc': ('financeiro.contratos.montar', 'montar contrato e proposta (vão para aprovação)')},
+         'inc': ('financeiro.contratos.montar', 'montar contrato e proposta (vão para aprovação)'),
+         'alt': ('financeiro.contratos.alterar', 'alterar contrato aprovado ou enviado que ninguém assinou (volta para rascunho, aprova e envia de novo)')},
     ]},
     {'grupo': 'Processos', 'sigla': 'PR', 'cor': 'pro', 'telas': [
         {'id': 'pro', 'nome': 'Processos',
