@@ -204,18 +204,25 @@ DEPARTAMENTOS_PERMISSOES = [
     {'grupo': 'Comercial', 'sigla': 'CO', 'cor': 'com', 'telas': [
         {'id': 'com', 'nome': 'Acessar o Comercial', 'ver': ('modulos.comercial', 'abrir o painel')},
         # 21/11/2026 — Anderson: o orçamento nasce no Comercial, o escritório aprova, vira lançamento no Financeiro
+        # 30/11/2026 — Anderson: "temos 3 abas no Comercial e no Perfis só duas... todos ter a opção de EDITAR". Orçamentos,
+        # Propostas e Contratos têm cada um a sua caixa e a ação ALTERAR. Rascunho e "aguardando aprovação" quem montou
+        # altera com o INCLUIR; depois de aprovado (ou já com o cliente) é a ação ALTERAR. O administrador sempre pode.
         {'id': 'orc', 'nome': 'Orçamentos',
          'ver': ('comercial.orcamentos', 'ver os orçamentos (os seus; quem aprova vê todos)'),
-         'inc': ('comercial.orcamentos.incluir', 'montar, alterar, mandar ao cliente e para a cobrança'),
+         'inc': ('comercial.orcamentos.incluir', 'montar, alterar até a aprovação, mandar ao cliente e para a cobrança'),
+         'alt': ('comercial.orcamentos.alterar', 'alterar orçamento já aprovado ou aceito (volta para rascunho e passa de novo pela aprovação)'),
          'outros': [('comercial.orcamentos.aprovar', 'aprovar e reprovar orçamentos', True)]},
+        {'id': 'prp', 'nome': 'Propostas de serviços',
+         'inc': ('comercial.propostas.incluir', 'montar proposta e alterar até a aprovação (vai para aprovação)'),
+         'alt': ('comercial.propostas.alterar', 'alterar proposta já aprovada ou disparada que o cliente ainda não aceitou (volta para rascunho, aprova e dispara de novo)')},
         # 18/11/2026 — Anderson: honorário da equipe só "mediante o Contrato de Prestação de Serviços... com o Contrato
         # apareceria para a Aprovação"; aprovado, o honorário passa a valer e o contrato vai para o cliente assinar.
         # 25/11/2026: a proposta de serviços usa a mesma caixa (quem monta contrato monta proposta).
         # 30/11/2026 — Anderson: "Para o Guilherme não aparece o Alterar contrato, onde eu libero isso?... Tinha que ter
         # aqui um botão". Era só-admin no código; agora é a ação ALTERAR deste cartão (o admin sempre pode).
-        {'id': 'ctr', 'nome': 'Contratos e propostas de serviços',
-         'inc': ('financeiro.contratos.montar', 'montar contrato e proposta (vão para aprovação)'),
-         'alt': ('financeiro.contratos.alterar', 'alterar contrato aprovado ou enviado que ninguém assinou (volta para rascunho, aprova e envia de novo)')},
+        {'id': 'ctr', 'nome': 'Contratos de prestação',
+         'inc': ('financeiro.contratos.montar', 'montar contrato e alterar até a aprovação (vai para aprovação)'),
+         'alt': ('financeiro.contratos.alterar', 'alterar contrato já aprovado ou enviado que ninguém assinou (volta para rascunho, aprova e envia de novo)')},
     ]},
     {'grupo': 'Processos', 'sigla': 'PR', 'cor': 'pro', 'telas': [
         {'id': 'pro', 'nome': 'Processos',

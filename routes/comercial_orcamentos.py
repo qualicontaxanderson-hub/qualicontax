@@ -32,6 +32,7 @@ EMP = 2
 VER = 'comercial.orcamentos'
 INCLUIR = 'comercial.orcamentos.incluir'
 APROVAR = 'comercial.orcamentos.aprovar'
+ALTERAR = 'comercial.orcamentos.alterar'      # 30/11/2026: alterar orçamento já aprovado/aceito (ação ALTERAR do perfil; admin sempre)
 
 
 def _aprovador():
@@ -52,6 +53,14 @@ def _sinal_comercial():
 
 def _dono_ou_aprovador(o):
     return _aprovador() or o['criado_por'] == current_user.id
+
+
+def _pode_alterar(o):
+    """Rascunho, reprovado e aguardando aprovação: quem montou (ou quem aprova). Depois de aprovado/aceito/em cobrança: quem
+    aprova ou quem tem a ação ALTERAR de Orçamentos no perfil (30/11/2026 — Anderson: "todos ter a opção de EDITAR")."""
+    if o['status'] not in Orcamento.EDITAVEIS or not _dono_ou_aprovador(o):
+        return False
+    return o['status'] in Orcamento.ATE_APROVACAO or _aprovador() or current_user.has_permission(ALTERAR)
 
 
 def _volta(oid=None):
@@ -282,7 +291,7 @@ def orcamento_janela(oid):
     # boleto cancelado: o lançamento voltou para "aprovado sem cobrança" (22/11/2026 — Anderson: "mostra que cancelou o boleto, e agora?")
     sem_cobranca = bool(lancs and all(l['status'] == 'APROVADO' and not l.get('titulo_id') for l in lancs) and o['status'] == 'COBRANCA')
     _, bloqueio = _lancamento_vivo(o)
-    editavel = o['status'] in Orcamento.EDITAVEIS and not bloqueio and (o['criado_por'] == current_user.id or _aprovador())
+    editavel = _pode_alterar(o) and not bloqueio
     return render_template('comercial/_orcamento_janela.html', lancs=lancs, aprov_wa=aprov_wa, texto_fin=texto_fin, sem_cobranca=sem_cobranca, bloqueio=bloqueio, editavel=editavel, o=o, itens=itens, eventos=eventos, lanc=lanc, dest=dest, hoje=hoje, datas_venc=datas_venc, link=link,
                            texto_wa=texto_wa, wa_link=_wa_link(o.get('solicitante_fone'), texto_wa) if texto_wa else None,
                            aprovador=_aprovador(), dono=o['criado_por'] == current_user.id, STATUS=STATUS, COMO=COMO, COMISSAO=COMISSAO,
@@ -382,6 +391,8 @@ def orcamento_novo():
                 abort(404)
             if o['status'] not in Orcamento.EDITAVEIS:
                 raise ValueError('Este orçamento não pode mais ser alterado: cancele-o e monte outro.')
+            if not _pode_alterar(o):
+                raise ValueError('Seu perfil não altera orçamento já aprovado. Peça ao administrador a alteração ou a ação ALTERAR em Orçamentos.')
             lid = _cancelar_lancamento_junto(o, 'Orçamento %s alterado: o lançamento vai nascer de novo ao mandar para a cobrança' % o['numero'])
             Orcamento.atualizar(oid, f, current_user)
             if lid:

@@ -30,7 +30,8 @@ from utils.prest_contrato_pdf import sha256
 from utils.texto import nome_proprio
 
 logger = logging.getLogger(__name__)
-MONTAR = FC.MONTAR
+MONTAR = 'comercial.propostas.incluir'        # 30/11/2026: caixa própria "Propostas de serviços" no perfil (antes era o montar do contrato)
+ALTERAR = 'comercial.propostas.alterar'       # alterar proposta aprovada/disparada que o cliente ainda não aceitou
 APROVAR = FC.APROVAR
 _EVENTO = {'escrita.criou_proposta_servicos': ('', 'fa-pen-ruler', 'Rascunho montado por %s'),
            'escrita.alterou_proposta_servicos': ('', 'fa-pen', 'Rascunho alterado por %s'),
@@ -39,6 +40,7 @@ _EVENTO = {'escrita.criou_proposta_servicos': ('', 'fa-pen-ruler', 'Rascunho mon
            'escrita.devolveu_proposta_servicos': ('tj-verm', 'fa-rotate-left', 'Devolvida para acertar por %s'),
            'escrita.enviou_proposta_servicos': ('tj-azul', 'fa-paper-plane', '%s disparou para o cliente'),
            'escrita.cancelou_proposta_servicos': ('tj-verm', 'fa-ban', 'Cancelada por %s'),
+           'escrita.reabriu_proposta_servicos': ('tj-laranja', 'fa-pen-to-square', '%s reabriu a proposta para alterar'),
            'escrita.converteu_proposta_servicos': ('tj-verde', 'fa-file-contract', '%s converteu em contrato')}
 
 
@@ -89,7 +91,7 @@ def _eventos(p, dest):
         except Exception:
             dn = {}
         det = ''
-        if lg['acao'] in ('escrita.devolveu_proposta_servicos', 'escrita.cancelou_proposta_servicos') and dn.get('motivo'):
+        if lg['acao'] in ('escrita.devolveu_proposta_servicos', 'escrita.cancelou_proposta_servicos', 'escrita.reabriu_proposta_servicos') and dn.get('motivo'):
             det = '“%s”' % dn['motivo']
         elif lg['acao'] == 'escrita.enviou_proposta_servicos':
             env = dn.get('enviados') or []
@@ -324,6 +326,7 @@ def proposta_ver(pid):
     if (p['dados'].get('convertido') or {}).get('contrato_id'):
         contrato = PrestContrato.get(p['dados']['convertido']['contrato_id'])
     return render_template('comercial/proposta_ver.html', p=p, dest=dest, ROTULO=PS.ROTULO, aprov=FC._aprovador(), cls=cls, ico=ico, m=m,
+                           pode_alterar=current_user.has_permission(ALTERAR),
                            eventos=_eventos(p, dest), aceite=_aceite(p), recusa=_recusa(p), contrato=contrato,
                            meu=p.get('criado_por') == current_user.id, hoje=date.today(), AREAS=AREAS, brl=brl, vencida=m['validade_ate'] < date.today())
 
@@ -457,6 +460,46 @@ def proposta_cancelar(pid):
     registrar('escrita.cancelou_proposta_servicos', 'comercial', tabela='prest_contratos', registro_id=pid, antes={'status': p['status']}, depois={'status': 'CANCELADO', 'motivo': motivo})
     flash('Proposta cancelada, com o motivo registrado.', 'info')
     return redirect(url_for('comercial.proposta_ver', pid=pid))
+
+
+@comercial.route('/comercial/propostas/<int:pid>/reabrir', methods=['POST'])
+@permission_required(MONTAR)
+def proposta_reabrir(pid):
+    """ALTERAR uma proposta que já saiu do rascunho (30/11/2026 — Anderson: "mesmo depois de enviado e não aprovado ainda ser
+    alterado... se mandou para a aprovação e editar depois, precisa de NOVA APROVAÇÃO"). Aguardando aprovação: quem montou (ou
+    quem aprova) tira da fila. Aprovada ou disparada sem aceite: ação ALTERAR do perfil (comercial.propostas.alterar), com motivo.
+    Volta para RASCUNHO; o PDF congelado e os links do cliente deixam de valer até o novo disparo."""
+    p = _get(pid)
+    if not p:
+        abort(404)
+    volta = redirect(url_for('comercial.proposta_ver', pid=pid))
+    aguardando = p['status'] == 'APROVACAO'
+    if aguardando:
+        FC._so_meu_ou_aprov(p)
+    elif p['status'] in ('APROVADO', 'ENVIADO'):
+        if not current_user.has_permission(ALTERAR):
+            flash('Seu perfil não altera proposta já aprovada. Peça ao administrador a alteração ou a ação ALTERAR em Propostas de serviços.', 'warning')
+            return volta
+    else:
+        flash('Só proposta aguardando aprovação, aprovada ou disparada (sem aceite) volta para alteração.', 'warning')
+        return volta
+    motivo = (request.form.get('motivo') or '').strip()[:400]
+    if not motivo and not aguardando:
+        flash('Diga o que vai alterar.', 'warning')
+        return volta
+    d = p['dados']
+    d.setdefault('reaberturas', []).append({'por': current_user.id, 'nome': getattr(current_user, 'nome', ''), 'em': FC._agora().isoformat(timespec='minutes'),
+                                            'motivo': motivo, 'status_antes': p['status'], 'aprovacao': d.get('aprovacao'), 'pdf_sha256': p.get('pdf_sha256')})
+    for k in ('aprovacao', 'pedido_aprovacao', 'reprovado'):
+        d.pop(k, None)
+    execute_query('UPDATE prest_contratos SET dados = %s, enviado_em = NULL, pdf_sha256 = NULL WHERE id = %s',
+                  (json.dumps(d, ensure_ascii=False, default=str), pid), fetch=False)
+    PrestContrato.mudar_status(pid, 'RASCUNHO')
+    registrar('escrita.reabriu_proposta_servicos', 'comercial', tabela='prest_contratos', registro_id=pid,
+              antes={'status': p['status'], 'pdf_sha256': p.get('pdf_sha256')}, depois={'status': 'RASCUNHO', 'motivo': motivo, 'empresa': d['empresas'][0]['razao']})
+    flash('Proposta de volta ao rascunho. Altere o que precisa e mande para aprovação de novo.' if aguardando else
+          'Proposta de volta ao rascunho. Altere o que precisa, aprove de novo e dispare para o cliente.', 'info')
+    return redirect(url_for('comercial.proposta_editar', pid=pid))
 
 
 @comercial.route('/comercial/propostas/<int:pid>/converter', methods=['POST'])

@@ -279,7 +279,8 @@ class Orcamento:
         Orcamento.evento(oid, 'criado', 'Orçamento montado: %d serviço%s, total R$ %s' % (len(itens), 's' if len(itens) != 1 else '', _brl(total)), usuario)
         return oid
 
-    EDITAVEIS = ('RASCUNHO', 'REPROVADO', 'APROVADO', 'ACEITO', 'COBRANCA')
+    EDITAVEIS = ('RASCUNHO', 'REPROVADO', 'APROVACAO', 'APROVADO', 'ACEITO', 'COBRANCA')   # 30/11/2026: aguardando aprovação também
+    ATE_APROVACAO = ('RASCUNHO', 'REPROVADO', 'APROVACAO')        # até aqui quem montou altera; depois é a ação ALTERAR do perfil
 
     @staticmethod
     def atualizar(oid, f, usuario):
@@ -313,7 +314,7 @@ class Orcamento:
         extra = ''
         if o.get('aceito_em'):
             extra = ' · o aceite de %s (%s) não vale mais: o cliente precisa aceitar o orçamento novo' % (o.get('aceito_nome') or 'cliente', o['aceito_em'].strftime('%d/%m/%Y'))
-        elif o['status'] in ('APROVADO', 'ACEITO', 'COBRANCA'):
+        elif o['status'] in ('APROVACAO', 'APROVADO', 'ACEITO', 'COBRANCA'):
             extra = ' · volta para rascunho e passa de novo pela aprovação'
         Orcamento.evento(oid, 'editado', 'Orçamento alterado: %d serviço%s, total R$ %s (antes R$ %s)%s' % (len(itens), 's' if len(itens) != 1 else '', _brl(total), _brl(o['total']), extra), usuario)
         return oid

@@ -943,18 +943,24 @@ def contrato_reabrir(cid):
     if not c:
         abort(404)
     volta = redirect(url_for('financeiro.contrato_ver', cid=cid))
-    if not current_user.has_permission(ALTERAR):
-        flash('Seu perfil não altera contrato já aprovado. Peça ao administrador a alteração ou a ação ALTERAR em Contratos e propostas.', 'warning')
-        return volta
-    if c['status'] not in ('APROVADO', 'ENVIADO'):
-        flash('Só contrato aprovado ou enviado, ainda sem assinatura, volta para alteração.', 'warning')
+    aguardando = c['status'] == 'APROVACAO'
+    if aguardando:
+        # 30/11/2026 — Anderson: "se mandou para a aprovação e ainda está aguardando, pode EDITAR; depois precisa de NOVA
+        # aprovação". Nada foi aprovado: quem montou (ou quem aprova) tira da fila, sem precisar da ação ALTERAR.
+        _so_meu_ou_aprov(c)
+    elif c['status'] in ('APROVADO', 'ENVIADO'):
+        if not current_user.has_permission(ALTERAR):
+            flash('Seu perfil não altera contrato já aprovado. Peça ao administrador a alteração ou a ação ALTERAR em Contratos de prestação.', 'warning')
+            return volta
+    else:
+        flash('Só contrato aguardando aprovação, aprovado ou enviado, ainda sem assinatura, volta para alteração.', 'warning')
         return volta
     ass = PrestContrato.assinantes(cid)
     if any(a.get('assinado_em') for a in ass):
         flash('Alguém já assinou: não dá para alterar. Faça um adendo, ou cancele e monte outro.', 'warning')
         return volta
     motivo = (request.form.get('motivo') or '').strip()[:400]
-    if not motivo:
+    if not motivo and not aguardando:
         flash('Diga o que vai alterar.', 'warning')
         return volta
     d = c['dados']
@@ -969,7 +975,8 @@ def contrato_reabrir(cid):
     registrar('escrita.reabriu_contrato_prestacao', 'financeiro', tabela='prest_contratos', registro_id=cid,
               antes={'status': c['status'], 'pdf_sha256': c.get('pdf_sha256')},
               depois={'status': 'RASCUNHO', 'motivo': motivo, 'empresa': d['empresas'][0]['razao'], 'honorario': c.get('fin_contrato_id')})
-    flash('Contrato de volta ao rascunho. Altere o que precisa, aprove de novo e envie para assinatura.', 'info')
+    flash('Contrato de volta ao rascunho. Altere o que precisa e mande para aprovação de novo.' if aguardando else
+          'Contrato de volta ao rascunho. Altere o que precisa, aprove de novo e envie para assinatura.', 'info')
     return redirect(url_for('financeiro.contrato_editar', cid=cid))
 
 

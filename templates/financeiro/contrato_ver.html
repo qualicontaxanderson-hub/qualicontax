@@ -233,6 +233,9 @@
           {% else %}
           <div class="cv-prox"><i class="fas fa-hourglass-half"></i> <b>Aguardando aprovação.</b> Você recebe um e-mail quando sair; aprovado, o botão de enviar aparece aqui.</div>
           {% endif %}
+          {% if pode %}{# 30/11/2026: aguardando aprovação, quem montou tira da fila e altera; depois pede aprovação de novo #}
+          <button type="button" class="tj-acao" onclick="ctAcao(this)" data-url="{{ url_for('financeiro.contrato_reabrir', cid=c.id) }}" data-titulo="Alterar o contrato nº {{ c.numero or c.id }}?" data-texto="Ele sai da fila de aprovação e volta para rascunho. Depois de alterar, mande para aprovação de novo." data-ok="Alterar o contrato" data-icone="fa-pen-to-square" data-cor="pk-ambar" data-voltar="Deixar como está"><i class="fas fa-pen-to-square"></i><span><b>Alterar o contrato</b><small>sai da fila de aprovação · depois é mandar para aprovação de novo</small></span></button>
+          {% endif %}
         {% elif c.status == 'APROVADO' and pode %}
           {% if sem_email %}<div class="tj-aviso tj-aviso-erro"><i class="fas fa-triangle-exclamation"></i> <b>Falta e-mail</b> de {{ sem_email | map(attribute='nome') | join(', ') | nome_proprio }}. Todo mundo que assina precisa de e-mail; complete no cadastro e monte de novo.</div>
           {% else %}

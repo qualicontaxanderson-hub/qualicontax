@@ -319,6 +319,7 @@ MAPA = {
     'financeiro.contratos_antigo':                 'LOGIN',   # /financeiro/contratos... -> /comercial/contratos... (24/11/2026)
     'financeiro.contrato_enviar':                  'financeiro.contratos.montar',
     'financeiro.contrato_cancelar':                'financeiro.contratos.montar',
+    'financeiro.contrato_reabrir':                 'financeiro.contratos.montar',     # 30/11/2026: aguardando: quem montou; aprovado/enviado: ação ALTERAR
     'financeiro.contrato_pedir_aprovacao':          'financeiro.contratos.montar',     # 18/11/2026: equipe monta, vai para aprovação
     'financeiro.contrato_socios_iguais':            'financeiro.contratos.montar',     # aviso do contrato em grupo (22/11/2026)
     'financeiro.contrato_pessoas':                  'financeiro.contratos.montar',     # puxar quem assina do cadastro PF (22/11/2026)
@@ -326,18 +327,19 @@ MAPA = {
     'financeiro.contrato_nota':                     'financeiro.contratos.montar',     # anotação na linha do tempo do contrato (23/11/2026)
     'financeiro.contrato_aprovar':                  'financeiro.lancamentos.aprovar',  # Anderson ou Alessandra
     'financeiro.contrato_reprovar':                 'financeiro.lancamentos.aprovar',
-    # --- Comercial: PROPOSTAS DE SERVIÇOS (25/11/2026): quem monta contrato monta proposta; aprovar é de quem aprova ---
-    'comercial.propostas':                          'financeiro.contratos.montar',
-    'comercial.proposta_novo':                      'financeiro.contratos.montar',
-    'comercial.proposta_editar':                    'financeiro.contratos.montar',
-    'comercial.proposta_salvar':                    'financeiro.contratos.montar',
-    'comercial.proposta_ver':                       'financeiro.contratos.montar',
-    'comercial.proposta_pdf':                       'financeiro.contratos.montar',
-    'comercial.proposta_nota':                      'financeiro.contratos.montar',
-    'comercial.proposta_pedir_aprovacao':           'financeiro.contratos.montar',
-    'comercial.proposta_enviar':                    'financeiro.contratos.montar',
-    'comercial.proposta_cancelar':                  'financeiro.contratos.montar',
-    'comercial.proposta_converter':                 'financeiro.contratos.montar',
+    # --- Comercial: PROPOSTAS DE SERVIÇOS (25/11/2026); 30/11/2026: caixa própria no perfil (comercial.propostas.*) ---
+    'comercial.propostas':                          'comercial.propostas.incluir'  ,
+    'comercial.proposta_novo':                      'comercial.propostas.incluir'  ,
+    'comercial.proposta_editar':                    'comercial.propostas.incluir'  ,
+    'comercial.proposta_salvar':                    'comercial.propostas.incluir'  ,
+    'comercial.proposta_ver':                       'comercial.propostas.incluir'  ,
+    'comercial.proposta_pdf':                       'comercial.propostas.incluir'  ,
+    'comercial.proposta_nota':                      'comercial.propostas.incluir'  ,
+    'comercial.proposta_pedir_aprovacao':           'comercial.propostas.incluir'  ,
+    'comercial.proposta_enviar':                    'comercial.propostas.incluir'  ,
+    'comercial.proposta_cancelar':                  'comercial.propostas.incluir'  ,
+    'comercial.proposta_converter':                 'comercial.propostas.incluir'  ,
+    'comercial.proposta_reabrir':                   'comercial.propostas.incluir',    # 30/11/2026: volta para rascunho (aguardando: quem montou; aprovada/disparada: ação ALTERAR)
     'comercial.proposta_aprovar':                   'financeiro.lancamentos.aprovar',
     'comercial.proposta_reprovar':                  'financeiro.lancamentos.aprovar',
     'financeiro.lote_emitir':              'financeiro.lote.incluir',
