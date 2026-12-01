@@ -140,6 +140,8 @@ a.tx-c { text-decoration:none; color:inherit; }
 .tx-a-perd { --cor:#475569; --cor-e:#1e293b; } .tx-a-canc { --cor:#7c3aed; --cor-e:#5b21b6; }
 .tx-abas { grid-template-columns:repeat(7, minmax(0,1fr)); }
 .tx-abas.cinco { grid-template-columns:repeat(5, minmax(0,1fr)); }   /* 27/11/2026: sem Recebido / A receber, os 5 quadros enchem a largura */
+.tx-abas.seis { grid-template-columns:repeat(6, minmax(0,1fr)); }    /* 01/12/2026: sem Recebido, com A vencer sem os totais */
+.tx-aba-val.sem-tot { font-size:15px; font-weight:700; color:var(--mudo); }
 /* 26/11/2026: ACORDOS (desenho aprovado) — aba, cartões, caixa Novo acordo e janela do acordo */
 .tx-a-ac { --cor:#0d9488; --cor-e:#115e59; }
 .tx-painel[data-p="ac"] { --sec:#0d9488; --sec-e:#115e59; --sec-f:#f0fdfa; --sec-b:#99f6e4; }
@@ -753,18 +755,21 @@ a.tx-c { text-decoration:none; color:inherit; }
           {% if atrasado %}<span class="tx-c-st" title="Venceu em {{ t.venc[8:10] }}/{{ t.venc[5:7] }}/{{ t.venc[:4] }}">há {{ t.dias }} dia{{ 's' if t.dias != 1 }}</span>{% endif %}</div>
       </div>
 {% endmacro %}
-{% macro cab(g, palavra) %}
-    {% if g.mes %}<div class="tx-mesb" data-mes="{{ g.mes.k }}"><b>{{ g.mes.rot }}</b><span></span><small><b>{{ g.mes.tot }}</b> · {{ g.mes.n }} {{ palavra }}{{ 's' if g.mes.n != 1 }} no mês</small></div>{% endif %}
-    <div class="tx-dia{{ ' tx-dia-hoje' if g.hoje }}" data-sec><div class="tx-data"><b>{{ g.data }}</b><em>{{ g.sub }}</em></div><span></span><small><b>{{ g.tot }}</b> · {{ g.n }} {{ palavra }}{{ 's' if g.n != 1 }}</small></div>
+{% macro cab(g, palavra, sem_tot=False) %}
+    {# sem_tot (01/12/2026): A vencer para quem não vê os totais — só a contagem, sem a soma #}
+    {% if g.mes %}<div class="tx-mesb" data-mes="{{ g.mes.k }}"><b>{{ g.mes.rot }}</b><span></span><small>{% if not sem_tot %}<b>{{ g.mes.tot }}</b> · {% endif %}{{ g.mes.n }} {{ palavra }}{{ 's' if g.mes.n != 1 }} no mês</small></div>{% endif %}
+    <div class="tx-dia{{ ' tx-dia-hoje' if g.hoje }}" data-sec><div class="tx-data"><b>{{ g.data }}</b><em>{{ g.sub }}</em></div><span></span><small>{% if not sem_tot %}<b>{{ g.tot }}</b> · {% endif %}{{ g.n }} {{ palavra }}{{ 's' if g.n != 1 }}</small></div>
 {% endmacro %}
-  <div class="tx-abas{{ '' if ve_rec else ' cinco' }}">
-    {# 27/11/2026 — Anderson (acesso da Alessandra): Recebido e A receber só para quem tem "ver Recebido, A receber e as contas a pagar" #}
+  <div class="tx-abas{{ '' if ve_rec else ' seis' }}">
+    {# 27/11/2026 — Anderson (acesso da Alessandra): Recebido só para quem tem "ver Recebido, A receber e as contas a pagar".
+       01/12/2026 — "libere o A vencer para a Alessandra, mas não mostre os totais a vencer": a aba A receber aparece
+       para todos, e sem a ação o valor da aba vira só a contagem (ve_tot_av) #}
     {% if ve_rec %}
     <button type="button" class="tx-aba tx-a-rec{{ ' on' if aba == 'rec' }}" data-p="rec"><span class="tx-aba-ico"><i class="fas fa-circle-check"></i></span>
       <span class="tx-aba-txt"><span class="tx-aba-lbl">Recebido</span><span class="tx-aba-val">{{ m.rec_tot }}</span><span class="tx-aba-sub">{{ m.rec_sub }}</span></span><span class="tx-aba-n">{{ m.rec_n }}</span></button>
-    <button type="button" class="tx-aba tx-a-abe{{ ' on' if aba == 'abe' }}" data-p="abe"><span class="tx-aba-ico"><i class="fas fa-hourglass-half"></i></span>
-      <span class="tx-aba-txt"><span class="tx-aba-lbl">A receber</span><span class="tx-aba-val">{{ m.abe_tot }}</span><span class="tx-aba-sub">a vencer · {{ m.abe_cli }} cliente{{ 's' if m.abe_cli != 1 }}</span></span><span class="tx-aba-n">{{ m.abe_n }}</span></button>
     {% endif %}
+    <button type="button" class="tx-aba tx-a-abe{{ ' on' if aba == 'abe' }}" data-p="abe"><span class="tx-aba-ico"><i class="fas fa-hourglass-half"></i></span>
+      <span class="tx-aba-txt"><span class="tx-aba-lbl">A receber</span>{% if ve_tot_av %}<span class="tx-aba-val">{{ m.abe_tot }}</span>{% else %}<span class="tx-aba-val sem-tot">{{ m.abe_n }} título{{ 's' if m.abe_n != 1 }}</span>{% endif %}<span class="tx-aba-sub">a vencer · {{ m.abe_cli }} cliente{{ 's' if m.abe_cli != 1 }}</span></span><span class="tx-aba-n">{{ m.abe_n }}</span></button>
     <button type="button" class="tx-aba tx-a-atr{{ ' on' if aba == 'atr' }}" data-p="atr"><span class="tx-aba-ico"><i class="fas fa-clock"></i></span>
       <span class="tx-aba-txt"><span class="tx-aba-lbl">Atrasados</span><span class="tx-aba-val">{{ m.atr_tot }}</span><span class="tx-aba-sub">1 vencido · cobrar já</span></span><span class="tx-aba-n">{{ m.atr_n }}</span></button>
     <button type="button" class="tx-aba tx-a-ina{{ ' on' if aba == 'ina' }}" data-p="ina"><span class="tx-aba-ico"><i class="fas fa-user-clock"></i></span>
@@ -798,14 +803,13 @@ a.tx-c { text-decoration:none; color:inherit; }
   </div>
 
   {# ── A RECEBER: o que ainda vai vencer, por data ── #}
-  {% if ve_rec %}
-  <div class="tx-painel{{ ' on' if aba == 'abe' }}" data-p="abe">
+  <div class="tx-painel{{ ' on' if aba == 'abe' }}{{ '' if ve_tot_av else ' sem-tot' }}" data-p="abe">
     <div class="tx-faixa">
       <div class="tx-filtros" data-tipo="per">{% for f in m.abe_f if f[2] or f[0] == "todos" %}<button type="button" class="tx-f{{ ' on' if loop.first }}" data-v="{{ f[0] }}">{{ f[1] }} <b>{{ f[2] }}</b></button>{% endfor %}</div>
       <div class="tx-busca"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="Cliente, número ou CNPJ"></div>
     </div>
     {% for g in m.abe %}
-    {{ cab(g, 'título') }}
+    {{ cab(g, 'título', not ve_tot_av) }}
     <div class="tx-grade">
       {% for t in g.itens %}{{ cartao(t) }}{% endfor %}
     </div>
@@ -815,7 +819,6 @@ a.tx-c { text-decoration:none; color:inherit; }
     <div class="tx-vazio" data-nada style="display:none;"><i class="fas fa-magnifying-glass"></i>Nada encontrado com esse filtro.</div>
     <button type="button" class="tx-mais" style="display:none;"></button>
   </div>
-  {% endif %}
 
   {# ── ATRASADOS: cliente com 1 só vencido ── #}
   <div class="tx-painel{{ ' on' if aba == 'atr' }}" data-p="atr">
@@ -1160,7 +1163,7 @@ a.tx-c { text-decoration:none; color:inherit; }
         var op = document.createElement('div'); op.className = 'op' + (REF[d][o[0]] ? ' on' : '') + (ct[0] ? '' : ' zero');
         op.innerHTML = '<span class="cx"><i class="fas fa-check"></i></span><span></span><small class="tot"></small><small></small>';
         op.children[1].textContent = o[1];
-        op.children[2].textContent = ct[0] ? brl(ct[1]) : '';
+        op.children[2].textContent = (ct[0] && !pn.classList.contains('sem-tot')) ? brl(ct[1]) : '';
         op.children[3].textContent = ct[0];
         op.addEventListener('click', function () { if (REF[d][o[0]]) delete REF[d][o[0]]; else REF[d][o[0]] = true; refinar(); montarPop(ref); });
         lista.appendChild(op);
@@ -1207,7 +1210,9 @@ a.tx-c { text-decoration:none; color:inherit; }
     var ina = pn.dataset.p === 'ina', pal = ina ? 'cliente' : (pn.dataset.p === 'rec' ? 'pagamento' : 'título');
     var filtrado = refAtivo() || (pn.querySelector('.tx-busca input') || {}).value;
     el.classList.toggle('filtrado', !!filtrado);
-    el.innerHTML = (filtrado ? '<span>' + vis + ' de ' + cards.length + ' ' + pal + (cards.length !== 1 ? 's' : '') + '</span>' : '<span>' + vis + ' ' + pal + (vis !== 1 ? 's' : '') + '</span>') + '<b>' + brl(tot) + '</b>';
+    // 01/12/2026: no painel A vencer de quem não vê os totais (sem-tot), a barra mostra só a contagem
+    var semTot = pn.classList.contains('sem-tot');
+    el.innerHTML = (filtrado ? '<span>' + vis + ' de ' + cards.length + ' ' + pal + (cards.length !== 1 ? 's' : '') + '</span>' : '<span>' + vis + ' ' + pal + (vis !== 1 ? 's' : '') + '</span>') + (semTot ? '' : '<b>' + brl(tot) + '</b>');
   }
   function refinar() {
     document.querySelectorAll('.tx-painel').forEach(function (pn) { if (pn._aplicar) pn._aplicar(); });

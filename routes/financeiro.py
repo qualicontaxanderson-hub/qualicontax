@@ -198,7 +198,7 @@ def titulos():
     if tipo not in ('R', 'P', 'todos'):
         tipo = 'R'
     if (tipo != 'R' or request.args.get('lista')) and not _ve_recebidos():
-        flash('Seu perfil vê em Cobranças só os atrasados, inadimplentes, acordos, perdidos e cancelados.', 'warning')
+        flash('Seu perfil vê em Cobranças só os a vencer, atrasados, inadimplentes, acordos, perdidos e cancelados.', 'warning')
         return redirect(url_for('financeiro.titulos'))
     status = request.args.get('status', 'abertos')
     venc_de = request.args.get('venc_de') or None
@@ -246,7 +246,10 @@ def _titulos_receber(emps, sel):
             mes = None
     ve_rec = _ve_recebidos()
     aba = request.args.get('aba') if request.args.get('aba') in ('rec', 'abe', 'atr', 'ina', 'ac', 'perd', 'canc') else ('abe' if ve_rec else 'atr')
-    if not ve_rec and aba in ('rec', 'abe'):
+    # 01/12/2026 — Anderson: "libere o A vencer para a Alessandra, mas não mostre os totais a vencer". Sem a ação
+    # "ver Recebido / A receber", a aba A receber aparece com os títulos, sem o valor da aba, sem os subtotais e
+    # sem o total da barra de filtros; o Recebido continua escondido. ve_tot_av = mostra os totais do a vencer.
+    if not ve_rec and aba == 'rec':
         aba = 'atr'
     # Período (17/11/2026): per=mes|ant|ano|datas (+ de/ate). Vale a baixa no Recebido e o vencimento nas outras.
     per_raw = request.args.get('per') if request.args.get('per') in ('mes', 'ant', 'ano', 'datas') else ''
@@ -261,7 +264,7 @@ def _titulos_receber(emps, sel):
     grupos_ids = ids_dos_grupos(m['filtros']['grupos'])      # 17/11/2026: botão "Cobrar o grupo" quando um grupo está no filtro
     emp = ','.join(map(str, sel))
     return render_template(
-        'financeiro/titulos_receber.html', m=m, aba=aba, per=per_raw if per else '', grupos_ids=grupos_ids, ve_rec=ve_rec,
+        'financeiro/titulos_receber.html', m=m, aba=aba, per=per_raw if per else '', grupos_ids=grupos_ids, ve_rec=ve_rec, ve_tot_av=ve_rec,
         pode_perd=current_user.has_permission('financeiro.titulos.excluir'),
         pode_acordo=current_user.has_permission('financeiro.cobranca.vincular'),   # 26/11/2026: Acordos
         brl=TR.brl, ROMPE_AC=__import__('utils.acordos', fromlist=['ROMPE']).ROMPE,
