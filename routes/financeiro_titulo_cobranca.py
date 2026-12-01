@@ -45,6 +45,15 @@ def _restrito():
     return not (current_user.is_admin() or current_user.has_permission('financeiro.lancamentos.aprovar'))
 
 
+def _ve_dividas(restrito):
+    """01/12/2026 — Anderson: a Alessandra (vê Cobranças, mas não aprova) abria a janela de um atrasado sem "Cliente deve"
+    nem a lista "Em aberto deste cliente". "Quando for ver o Atrasado ou o Inadimplentes aí pode aparecer tudo vencido e
+    os a vencer, para que tenha uma visão das dívidas." Quem entra em Cobranças vê a dívida inteira do cliente (só
+    leitura); a equipe que chega pela janela de Lançamentos continua vendo só o boleto que mandou."""
+    from flask_login import current_user
+    return (not restrito) or current_user.has_permission('financeiro.titulos')
+
+
 @financeiro.route('/financeiro/titulos/<int:titulo_id>/cobranca')
 @permission_required('financeiro.titulos')
 def titulo_cobranca(titulo_id):
@@ -52,6 +61,7 @@ def titulo_cobranca(titulo_id):
 
 
 def janela(titulo_id, restrito=None):
+    restrito = _restrito() if restrito is None else restrito
     t = execute_query(
         """SELECT t.*, c.numero_cliente, c.nome_razao_social, c.cpf_cnpj, c.email, c.celular, c.telefone,
                   cat.nome AS categoria_nome
@@ -256,4 +266,4 @@ def janela(titulo_id, restrito=None):
         BOLETO_ROTULO=TR.BOLETO_ROTULO, SIT_BOLETO=SITUACOES, volta=volta, email_padrao=t.get('email') or '',
         cel=cel, msg=TR._msg_cobranca([t], saldo) if cel else '',
         cancelavel=t['status'] == 'aberto' and not t['valor_baixado'], hoje=hoje, hoje_iso=hoje.isoformat(),
-        restrito=_restrito() if restrito is None else restrito)
+        restrito=restrito, ve_dividas=_ve_dividas(restrito))

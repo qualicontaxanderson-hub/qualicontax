@@ -36,7 +36,7 @@
     <div><i class="fas fa-calendar-day"></i><div><dt>Vencimento</dt><dd>{{ t.vencimento.strftime('%d/%m/%Y') if t.vencimento else '—' }}</dd><small>{{ tag }}</small></div></div>
     <div><i class="fas fa-calendar"></i><div><dt>Competência</dt><dd>{{ comp or '—' }}</dd><small>{{ {'aberto': 'em aberto', 'parcial': 'recebido em parte', 'liquidado': 'recebido', 'cancelado': ('perdido' if t.perdido_em else 'cancelado')}.get(t.status, t.status) }}</small></div></div>
     <div><i class="fas fa-barcode"></i><div><dt>Boleto</dt><dd>{% if boleto %}<span class="nf-pill cb-sit-{{ boleto.situacao }}">{{ SIT_BOLETO.get(boleto.situacao, boleto.situacao) | upper }}</span>{% else %}sem boleto{% endif %}</dd><small>{% if boleto %}nº {{ numero_boleto(boleto) }}{% if boletos|length > 1 %} · {{ boletos|length }} emitidos{% endif %}{% elif nota %}só nota fiscal{% else %}paga por Pix ou transferência{% endif %}</small></div></div>
-    {% if not restrito %}<div><i class="fas fa-user-clock"></i><div><dt>Cliente deve</dt><dd>{{ cli_tot if cli_n else 'nada' }}</dd><small>{{ cli_n }} honorário{{ 's' if cli_n != 1 }} em aberto</small></div></div>{% endif %}
+    {% if ve_dividas %}<div><i class="fas fa-user-clock"></i><div><dt>Cliente deve</dt><dd>{{ cli_tot if cli_n else 'nada' }}</dd><small>{{ cli_n }} honorário{{ 's' if cli_n != 1 }} em aberto</small></div></div>{% endif %}
   </div>
 
   <div class="tj-corpo">
@@ -52,7 +52,8 @@
       </ol>
       {% if t.perdido_em %}<div class="tj-aviso"><i class="fas fa-quote-left"></i> {{ t.perdido_motivo }}</div>{% endif %}
     </section>
-      {% if not restrito %}<section class="tj-sec tj-sec-outros">
+      {# 01/12/2026: quem vê Cobranças (Alessandra) enxerga a dívida inteira do cliente, vencidos e a vencer #}
+      {% if ve_dividas %}<section class="tj-sec tj-sec-outros">
         <h4><i class="fas fa-list"></i> Em aberto deste cliente <small>{% if abertos %}· {{ cli_n }} · {{ cli_tot }}{% endif %}</small></h4>
         {% if abertos %}
         <div class="tj-outros">
