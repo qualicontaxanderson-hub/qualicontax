@@ -282,9 +282,8 @@ def orcamento_janela(oid):
     texto_wa = _texto_whatsapp(o, itens, link) if link else None
     texto_fin = _texto_financeiro(o, itens, lancs) if (o['status'] == 'COBRANCA' and lancs and any(l['status'] == 'LANCADO' for l in lancs)) else None
     aprov_wa = None
-    if o['status'] == 'APROVACAO':                   # WhatsApp para cobrar a aprovação (26/11/2026)
-        from routes.financeiro_contratos import _wa_link
-        t = _texto_aprovacao(o, itens)
+    if o['status'] == 'APROVACAO':                   # WhatsApp para cobrar a aprovação (26/11/2026); _wa_link é o deste arquivo (01/12/2026:
+        t = _texto_aprovacao(o, itens)               # o import local de financeiro_contratos tornava o nome local e estourava fora do APROVACAO)
         pessoas = [{'nome': a['nome'], 'primeiro': (a['nome'] or '').split(' ')[0].title(), 'wa_link': _wa_link(a.get('telefone'), t)}
                    for a in _aprovadores() if a['id'] != current_user.id and a['id'] != 1]
         aprov_wa = {'texto': t, 'pessoas': pessoas}
