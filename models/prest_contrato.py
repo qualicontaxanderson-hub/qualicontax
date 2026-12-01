@@ -73,6 +73,18 @@ def brl(v):
     return 'R$ ' + '{:,.2f}'.format(_d(v)).replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
+def itens_honorario(dados):
+    """Os serviços mensais que compõem o honorário (01/12/2026 — Anderson: "alguns clientes têm mais de um serviço recorrente,
+    igual ao Monjolo: Honorários e LMC"). Lista de {descricao, valor} só quando há mais de um com valor e o honorário não é
+    distribuído por empresa pagante; senão [] (o valor é um só, como sempre foi)."""
+    its = [{'descricao': ' '.join(str(i.get('descricao') or '').split()), 'valor': _d(i.get('valor'))} for i in (dados.get('itens') or [])]
+    its = [i for i in its if i['descricao'] and i['valor'] > 0]
+    pag = [e for e in (dados.get('empresas') or []) if (e.get('situacao') or 'PAGA') == 'PAGA']
+    if len(its) < 2 or (dados.get('valores_por_empresa') and len(pag) > 1):
+        return []
+    return its
+
+
 def data_extenso(d):
     meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
     return '%d de %s de %d' % (d.day, meses[d.month - 1], d.year)
@@ -587,16 +599,18 @@ class PrestContrato:
         via = [e for e in empresas if e.get('situacao') == 'VIA_GRUPO']
         sem = [e for e in empresas if e.get('situacao') == 'SEM_MOVIMENTO']
         venc = 'com vencimento todo dia %d (%s) do mês' % (dia, _dia_extenso(dia))
+        comp = itens_honorario(dados)                      # 01/12/2026: mais de um serviço mensal sai na cláusula, um a um
+        comp_txt = (', assim compostos: %s' % '; '.join('%s, %s' % (i['descricao'], brl(i['valor'])) for i in comp)) if comp else ''
         if len(empresas) > 1 and len(pagantes) == 1 and (via or sem):
             p0 = pagantes[0]
             todas = 'a todas as contratantes acima qualificadas' if apelido == 'CONTRATANTE' else 'a todas as empresas do grupo %s' % apelido
-            hon = ['Pelos serviços prestados %s, a contratante %s, inscrita no %s nº %s, pagará à QUALICONTAX os honorários mensais de %s (%s), %s.'
-                   % (todas, p0['razao'], 'CPF' if _pf(p0) else 'CNPJ', p0['cnpj'], brl(valor), reais_extenso(valor), venc)]
+            hon = ['Pelos serviços prestados %s, a contratante %s, inscrita no %s nº %s, pagará à QUALICONTAX os honorários mensais de %s (%s)%s, %s.'
+                   % (todas, p0['razao'], 'CPF' if _pf(p0) else 'CNPJ', p0['cnpj'], brl(valor), reais_extenso(valor), comp_txt, venc)]
         elif len(empresas) > 1 and len(pagantes) > 1 and dados.get('valores_por_empresa'):
             hon = ['A %s pagará à QUALICONTAX pelos serviços prestados os honorários mensais de %s (%s), %s, assim distribuídos entre as empresas pagantes: %s.'
                    % (apelido, brl(valor), reais_extenso(valor), venc, '; '.join('%s: %s' % (e['razao'], brl(e.get('valor'))) for e in pagantes))]
         else:
-            hon = ['A %s pagará à QUALICONTAX pelos serviços prestados os honorários mensais de %s (%s), %s.' % (apelido, brl(valor), reais_extenso(valor), venc)]
+            hon = ['A %s pagará à QUALICONTAX pelos serviços prestados os honorários mensais de %s (%s)%s, %s.' % (apelido, brl(valor), reais_extenso(valor), comp_txt, venc)]
         paras = []
         if via:
             paras.append('Os serviços prestados a %s estão abrangidos pelos honorários acima, sem cobrança adicional, por integrar%s o mesmo grupo econômico da empresa pagante.'
@@ -691,7 +705,7 @@ class PrestContrato:
             reaj_curto = (reaj_curto[0], 'próximo em %s' % _mes_curto(dados.get('reajuste_proximo')))
         decimo_curto = {'COBRADO': ('em 2 parcelas', 'novembro e dezembro'), 'UNICA': ('em dezembro', '1 honorário mensal')}.get(dados.get('decimo'), ('isento', ''))
         e0 = empresas[0] if empresas else {}
-        ficha = {'valor': valor, 'dia': dia, 'inicio': inicio_d, 'areas': [(AREAS[a][0], list(AREAS[a][1])) for a in areas],
+        ficha = {'valor': valor, 'dia': dia, 'inicio': inicio_d, 'areas': [(AREAS[a][0], list(AREAS[a][1])) for a in areas], 'itens': itens_honorario(dados),
                  'extras': [x.strip() for x in (dados.get('servicos_extras') or []) if (x or '').strip()],
                  'reajuste': reaj_curto, 'decimo': decimo_curto, 'aviso': aviso, 'foro': dados.get('foro') or 'São Paulo/SP',
                  'multa': str(dados.get('multa') or '10').replace('.', ','), 'juros': str(dados.get('juros') or '1').replace('.', ','),

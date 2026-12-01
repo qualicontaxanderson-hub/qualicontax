@@ -216,7 +216,8 @@ def _capa(m, registro, numero, st):
     # resumo em caixinhas
     def kpi(k, v, s=''):
         return [Paragraph(k, st['kpi_k']), Paragraph(_esc(v), st['kpi_v']), Paragraph(_esc(s), st['kpi_s'])]
-    linhas = [[kpi('HONORÁRIOS', brl(f['valor']), 'por mês' + ((' · soma das %d pagantes' % len(f.get('pagantes') or emps)) if f['valores_por_empresa'] else '')),
+    linhas = [[kpi('HONORÁRIOS', brl(f['valor']), 'por mês' + ((' · soma das %d pagantes' % len(f.get('pagantes') or emps)) if f['valores_por_empresa'] else '')
+                   + ((' · %d serviços' % len(f['itens'])) if f.get('itens') else '')),
                kpi('VENCIMENTO', 'dia %d' % f['dia'], 'de cada mês'),
                kpi('INÍCIO', f['inicio'].strftime('%d/%m/%Y'), 'por tempo indeterminado'),
                kpi('REAJUSTE', f['reajuste'][0], f['reajuste'][1])],
@@ -234,6 +235,9 @@ def _capa(m, registro, numero, st):
         dados.append([Paragraph(_esc(nome.capitalize()), st['sv_a']), Paragraph(_esc('; '.join(_item(i) for i in itens) + '.'), st['sv_i'])])
     if f['extras']:
         dados.append([Paragraph('Serviços adicionais', st['sv_a']), Paragraph(_esc('; '.join(x.capitalize() if x.isupper() else x for x in f['extras']) + '.'), st['sv_i'])])
+    if f.get('itens'):                                   # 01/12/2026: honorário composto por mais de um serviço mensal
+        dados.append([Paragraph('Honorários mensais', st['sv_a']),
+                      Paragraph(_esc('; '.join('%s %s' % (i['descricao'], brl(i['valor'])) for i in f['itens']) + ' · total %s por mês.' % brl(f['valor'])), st['sv_i'])])
     if dados:
         ts = Table(dados, colWidths=[LW * .26, LW * .74])
         est = [('LINEBELOW', (0, 0), (-1, -2), 0.4, _LINHA2), ('BOX', (0, 0), (-1, -1), 0.6, _LINHA2), ('VALIGN', (0, 0), (-1, -1), 'TOP'),

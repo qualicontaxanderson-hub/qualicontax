@@ -64,7 +64,7 @@ input.cod { letter-spacing:8px; font-size:22px; text-align:center; font-family:m
     <div class="as-card">
         <div class="as-res">
             <div><div class="l">Para</div><div class="v">{{ m.destino }}{% if m.rede %} <small>· {{ m.empresas | length }} empresas</small>{% endif %}</div></div>
-            <div><div class="l">Honorários</div><div class="v">{{ m.total_txt }} <small>/ mês, dia {{ m.dia_vencimento }}</small></div></div>
+            <div><div class="l">Honorários</div><div class="v">{{ m.total_txt }} <small>/ mês, dia {{ m.dia_vencimento }}{% if m.itens %} · {{ m.itens | map(attribute='descricao') | join(' + ') }}{% endif %}</small></div></div>
             <div><div class="l">Válida até</div><div class="v">{{ m.validade_ate.strftime('%d/%m/%Y') }}</div></div>
             <div><div class="l">Reajuste</div><div class="v"><small>{{ m.reajuste }}</small></div></div>
             <div><div class="l">Início</div><div class="v"><small>{{ m.inicio_txt }}</small></div></div>

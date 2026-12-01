@@ -42,6 +42,14 @@
 .tj-sec.c-ambar .ns-money.fixo { border-color:#fcd34d; } .tj-sec.c-ambar .ns-money.fixo > span { background:#fef3c7; color:#92400e; border-color:#fde68a; } .tj-sec.c-ambar .ns-money.fixo > input.ns-in { color:#92400e; }
 .tj-sec.c-ambar .ct-chips button.on { background:#d97706; border-color:#d97706; }
 .ct-sug label { border-color:#fcd34d; background:#fffbeb; color:#92400e; } .ct-sug label.on { background:linear-gradient(135deg,#f59e0b,#b45309); border-color:#b45309; color:#fff; }
+/* serviços mensais (01/12/2026): linhas nome + valor, a 1ª é o honorário contábil */
+.ct-itens { display:flex; flex-direction:column; gap:6px; }
+.ct-item { display:flex; gap:8px; align-items:center; } .ct-item > input.ns-in { flex:1 1 240px; min-width:140px; } .ct-item .ns-money.fixo { flex:0 0 180px; }
+.ct-item.fixo > input.ns-in { font-weight:800; color:#92400e; }
+.ct-item .rm { flex:0 0 34px; height:36px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; color:#94a3b8; cursor:pointer; } .ct-item .rm:hover { color:#b91c1c; border-color:#fecaca; }
+.ct-itens-pe { display:flex; align-items:center; gap:12px; margin-top:8px; flex-wrap:wrap; } .ct-itens-tot { font-size:12.5px; color:#92400e; font-weight:600; } .ct-itens-tot b { font-size:14px; }
+.tj-sec.c-ambar .ct-mais { border-color:#fcd34d; background:#fffbeb; color:#92400e; } .ct-mais small { font-weight:600; opacity:.8; }
+@media (max-width:640px) { .ct-item { flex-wrap:wrap; } .ct-item > input.ns-in { flex-basis:100%; } .ct-item .ns-money.fixo { flex:1 1 auto; } }
 /* condições e cláusulas: frases com destaque colorido */
 .ct-frase b { color:var(--cor-e, #0f172a); }
 /* resumo à direita: quatro cores, como os cartões do topo de Honorários */
@@ -399,7 +407,18 @@
     </div>
     {% endif %}
     <div class="ct-linha" style="{{ 'margin-top:12px' if sug }}">
-      <div class="ns-campo ct-valor" style="flex:0 0 220px"><label>Valor mensal</label><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="valor" id="ct-valor" value="{{ dados.valor or (fin.valor if fin else '') }}" placeholder="0,00" required></div></div>
+      {# serviços mensais (01/12/2026 — Anderson: "alguns clientes têm mais de um serviço recorrente... igual ao Monjolo: Honorários e LMC"):
+         a 1ª linha é o honorário contábil; "Outro serviço mensal" soma no valor do contrato e vira a discriminação do honorário na aprovação #}
+      {% set its = dados.itens if (dados and dados.itens) else (fin.itens if (fin and fin.itens and not dados) else []) %}
+      {% set it0 = its[0] if its else none %}
+      <div class="ns-campo ct-valor" style="flex:1 1 420px"><label>Serviços mensais <small>a soma é o honorário do contrato</small></label>
+        <div class="ct-itens" id="ct-itens">
+          <div class="ct-item fixo"><input type="text" class="ns-in" name="item_desc" value="{{ it0.descricao if it0 else 'Honorários contábeis' }}" maxlength="120" title="nome do serviço"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" id="ct-valor" value="{{ it0.valor if it0 else (dados.valor or (fin.valor if fin else '')) }}" placeholder="0,00"></div></div>
+          {% for i in its[1:] %}<div class="ct-item"><input type="text" class="ns-in" name="item_desc" value="{{ i.descricao }}" maxlength="120" placeholder="serviço mensal, ex.: LMC"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" value="{{ i.valor }}" placeholder="0,00"></div><button type="button" class="rm" title="Tirar este serviço" onclick="this.closest('.ct-item').remove(); ctResumo();"><i class="fas fa-xmark"></i></button></div>{% endfor %}
+        </div>
+        <div class="ct-itens-pe"><button type="button" class="ct-mais" id="ct-item-mais" onclick="ctItemMais()"><i class="fas fa-plus"></i> Outro serviço mensal <small>ex.: LMC, folha de outra empresa</small></button><span class="ct-itens-tot" id="ct-itens-tot" hidden>total <b></b> por mês</span><span class="ct-itens-tot" id="ct-itens-dist" hidden>com mais de uma pagante, o valor é por empresa</span></div>
+        <input type="hidden" name="valor" id="ct-valor-tot" value="{{ dados.valor or (fin.valor if fin else '') }}">
+      </div>
       <div class="ns-campo"><label>Vence no dia</label><div class="ct-chips ct-dia" id="ct-dias">{% for d in (4, 10, 15, 20, 25, 30) %}<button type="button" data-v="{{ d }}" class="{{ 'on' if dia|int == d }}" onclick="ctDia(this)">{{ d }}</button>{% endfor %}<input type="text" class="ns-in" id="ct-dia-outro" placeholder="outro" inputmode="numeric" maxlength="2" value="{{ dia if dia|int not in (4, 10, 15, 20, 25, 30) else '' }}" oninput="ctDiaOutro(this)"></div></div>
       <div class="ns-campo"><label>Início do contrato</label><div class="ct-chips" id="ct-inis"><button type="button" data-v="hoje" onclick="ctIni(this)">hoje</button><button type="button" data-v="mes" onclick="ctIni(this)">1º deste mês</button><button type="button" data-v="prox" onclick="ctIni(this)">1º do mês que vem</button><span class="ct-data"><i class="fas fa-calendar-days"></i><input type="date" class="ns-in" id="ct-ini-txt" value="{{ ini if ini and ini|length == 10 else '' }}" min="2000-01-01" onchange="ctIniTxt(this)"></span></div></div>
     </div>
@@ -651,6 +670,13 @@ function ctSoma() {
     var s = ctPagantes().reduce(function (a, p) { return a + num(p.inp.value); }, 0);
     if (s) $('ct-valor').value = fmtBr(s);          // sem valor nas pagantes, o total digitado fica para o "Dividir igualmente"
 }
+// ---- serviços mensais (01/12/2026): a 1ª linha é o honorário contábil; as outras somam no valor ----
+function ctItens() { return Array.prototype.map.call(document.querySelectorAll('#ct-itens .ct-item'), function (r) { return { desc: r.querySelector('[name=item_desc]').value.trim(), val: num(r.querySelector('[name=item_valor]').value) }; }); }
+function ctItemMais() {
+    var r = document.createElement('div'); r.className = 'ct-item';
+    r.innerHTML = '<input type="text" class="ns-in" name="item_desc" maxlength="120" placeholder="serviço mensal, ex.: LMC"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" placeholder="0,00"></div><button type="button" class="rm" title="Tirar este serviço" onclick="this.closest(\'.ct-item\').remove(); ctResumo();"><i class="fas fa-xmark"></i></button>';
+    $('ct-itens').appendChild(r); if (window.Dinheiro) Dinheiro.ligar(r); r.querySelector('[name=item_desc]').focus(); ctResumo();
+}
 // ---- sugestão de mensalidade pelos ramos: a soma dos marcados vira o valor ----
 function ctSug(inp) {
     inp.parentNode.classList.toggle('on', inp.checked);
@@ -838,7 +864,11 @@ function ctResumo() {
     var apelido = val('apelido'), rep = val('rep_nome'), repEmail = val('rep_email'), extra = val('extra_nome');
     var areas = Array.prototype.map.call(document.querySelectorAll('#ct-areas label.on'), function (l) { return l.textContent.trim(); });
     var extras = Array.prototype.filter.call(document.querySelectorAll('[name=servico_extra]'), function (i) { return i.value.trim(); }).length;
-    var v = num(val('valor')), dia = $('ct-dia').value, ini = $('ct-inicio').value;
+    var its = ctItens(), v = its.reduce(function (s, i) { return s + i.val; }, 0), nIt = its.filter(function (i) { return i.val > 0; }).length, dist = $('ct-vpe').value === '1';
+    if (dist) v = ctPagantes().reduce(function (a, p) { return a + num(p.inp.value); }, 0) || v;
+    $('ct-valor-tot').value = v ? v.toFixed(2) : ''; $('ct-itens-tot').hidden = dist || its.length < 2; $('ct-itens-tot').querySelector('b').textContent = brl(v);
+    $('ct-item-mais').hidden = dist; $('ct-itens-dist').hidden = !dist;
+    var dia = $('ct-dia').value, ini = $('ct-inicio').value;
     var q = SIGNQ[$('ct-assq').value] || SIGNQ[Object.keys(SIGNQ)[0]] || {};
     var tests = Array.prototype.map.call(document.querySelectorAll('#ct-testes button.on'), function (b) { return b.textContent.replace(/do cliente/, '').trim().split(' ')[0]; });
     var titulo = MODO === 'proposta' ? 'Proposta de serviços' : (areas.indexOf('Contabilidade') >= 0 ? 'Contrato de prestação de serviços contábeis' : (areas.length === 1 ? 'Contrato de prestação de serviços de ' + areas[0].toLowerCase() : 'Contrato de prestação de serviços'));
@@ -853,6 +883,7 @@ function ctResumo() {
     if (!emps.length) faltas.push('a empresa');
     if (rede && semSit.length) faltas.push('como paga cada empresa da rede'); else if (rede && !pag.length) faltas.push('uma empresa que paga'); else if (rede && pag.length > 1 && pag.some(function (p) { return !p.val; })) faltas.push('o valor de cada pagante'); if (!rep || !repEmail) faltas.push('quem assina e o e-mail'); if (rep && !val('rep_cargo')) faltas.push('em que qualidade assina'); if (extra && !val('extra_email')) faltas.push('o e-mail do outro assinante');
     if (!areas.length && !extras) faltas.push('os serviços'); if (!v) faltas.push('o valor'); if (!ini && MODO !== 'proposta') faltas.push('a data de início');
+    if (!dist && its.slice(1).some(function (i) { return !i.desc || !i.val; })) faltas.push('nome e valor de cada serviço mensal');
     if (MODO === 'proposta' && !val('prop_ac').trim()) faltas.push('para quem vai (A/C)');
     // frases de leitura (condições e cláusulas)
     var prox = ctProxTxt();
@@ -862,7 +893,7 @@ function ctResumo() {
     // ficha à direita
     var K = function (k, x, sub, falta) { return '<div class="ct-kpi"><small>' + k + '</small><b' + (falta ? ' class="falta"' : '') + '>' + esc(x) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>'; };
     $('ct-ficha-tit').textContent = titulo.toUpperCase();
-    $('ct-kpis').innerHTML = K('Honorários', v ? brl(v) : 'a informar', 'por mês', !v) + K('Vencimento', dia ? 'dia ' + dia : '—', 'de cada mês')
+    $('ct-kpis').innerHTML = K('Honorários', v ? brl(v) : 'a informar', 'por mês' + (!dist && nIt > 1 ? ' · ' + nIt + ' serviços' : ''), !v) + K('Vencimento', dia ? 'dia ' + dia : '—', 'de cada mês')
         + K('Início', ini ? ini.split('-').reverse().join('/') : 'a informar', '', !ini) + K('Reajuste', segTx('ct-reajs'), (reajDet || '') + (rt === 'DATA_PROPRIA' && val('reajuste_mes') ? (reajDet ? ' · ' : '') + val('reajuste_mes') : '') + (prox ? ' · próximo ' + prox : ''));
     var L = function (k, x, falta) { return '<div><span>' + k + '</span><b' + (falta ? ' class="ct-falta"' : '') + '>' + esc(x || '—') + '</b></div>'; };
     var html = (rede ? L('Rede', emps.length + ' empresas' + (apelido ? ' · ' + apelido.toUpperCase() : '')) + L('Quem paga', pag.length ? pag.map(function (p) { return nomeProprio(p.nome); }).join(' e ') : 'a escolher', !pag.length)

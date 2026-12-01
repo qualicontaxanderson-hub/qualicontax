@@ -37,6 +37,7 @@
 .cv-h4 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .cv-h4 .tj-bts { margin-left:auto; }
 .tj-bts { display:flex; gap:6px; flex-wrap:wrap; } .tj-bts a, .tj-bts button { height:34px; border-radius:9px; font:inherit; font-size:12.5px; font-weight:800; border:1px solid #e2e8f0; background:#fff; color:#475569; display:inline-flex; align-items:center; gap:6px; padding:0 12px; cursor:pointer; text-decoration:none; }
 .cv-kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:12px; }
+.cv-itens { display:flex; flex-wrap:wrap; gap:6px; margin:-4px 0 12px; } .cv-itens span { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:999px; padding:3px 10px; font-size:12px; } .cv-itens b { color:#78350f; }
 .cv-kpi { border-radius:12px; padding:10px 12px; color:#fff; min-width:0; } .cv-kpi small { display:block; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; opacity:.95; }
 .cv-kpi b { display:block; font-size:17px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .cv-kpi span { font-size:11px; opacity:.88; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cv-kpi.k1 { background:linear-gradient(135deg,#16a34a,#166534); } .cv-kpi.k2 { background:linear-gradient(135deg,#2563eb,#1e40af); } .cv-kpi.k3 { background:linear-gradient(135deg,#f97316,#c2410c); } .cv-kpi.k4 { background:linear-gradient(135deg,#7c3aed,#5b21b6); }
@@ -132,11 +133,12 @@
             {% if p.status == 'RASCUNHO' and pode %}<a href="{{ url_for('comercial.proposta_editar', pid=p.id) }}"><i class="fas fa-pen"></i> Alterar o rascunho</a>{% endif %}
           </div></h4>
         <div class="cv-kpis">
-          <div class="cv-kpi k1"><small>Honorários</small><b>{{ m.total_txt }}</b><span>por mês{% if m.por_empresa %} · soma das pagantes{% endif %}</span></div>
+          <div class="cv-kpi k1"><small>Honorários</small><b>{{ m.total_txt }}</b><span>por mês{% if m.por_empresa %} · soma das pagantes{% elif m.itens %} · {{ m.itens | length }} serviços{% endif %}</span></div>
           <div class="cv-kpi k2"><small>Vencimento</small><b>dia {{ d.dia_vencimento }}</b><span>de cada mês</span></div>
           <div class="cv-kpi k3"><small>Validade</small><b>{{ m.validade_ate.strftime('%d/%m/%Y') }}</b><span>{{ m.validade_dias }} dias a partir do disparo</span></div>
           <div class="cv-kpi k4"><small>Reajuste</small><b>{{ m.reajuste_curto | capitalize }}</b><span>{{ m.reajuste }}</span></div>
         </div>
+        {% if m.itens %}<div class="cv-itens">{% for i in m.itens %}<span><i class="fas fa-tag"></i> {{ i.descricao }} <b>{{ i.texto }}</b></span>{% endfor %}</div>{% endif %}
         <div class="cv-duo">
           <div>
             <span class="cv-lbl">Empresa{{ 's' if d.empresas | length > 1 }}</span>

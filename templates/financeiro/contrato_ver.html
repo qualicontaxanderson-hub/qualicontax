@@ -45,6 +45,7 @@
 /* a ficha do contrato: cartões no molde do formulário ("Como fica o contrato") */
 .cv-h4 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .cv-h4 .tj-bts { margin-left:auto; }
 .cv-kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:12px; }
+.cv-itens { display:flex; flex-wrap:wrap; gap:6px; margin:-4px 0 12px; } .cv-itens span { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:999px; padding:3px 10px; font-size:12px; } .cv-itens b { color:#78350f; }
 .cv-kpi { border-radius:12px; padding:10px 12px; color:#fff; min-width:0; } .cv-kpi small { display:block; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; opacity:.95; }
 .cv-kpi b { display:block; font-size:17px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .cv-kpi span { font-size:11px; opacity:.88; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cv-kpi.k1 { background:linear-gradient(135deg,#16a34a,#166534); } .cv-kpi.k2 { background:linear-gradient(135deg,#2563eb,#1e40af); } .cv-kpi.k3 { background:linear-gradient(135deg,#f97316,#c2410c); } .cv-kpi.k4 { background:linear-gradient(135deg,#7c3aed,#5b21b6); }
@@ -174,11 +175,13 @@
             {% if c.status == 'RASCUNHO' and pode %}<a href="{{ url_for('financeiro.contrato_editar', cid=c.id) }}"><i class="fas fa-pen"></i> Alterar o rascunho</a>{% endif %}
           </div></h4>
         <div class="cv-kpis">
-          <div class="cv-kpi k1"><small>Honorários</small><b>{{ brl(d.valor) }}</b><span>por mês{% if d.valores_por_empresa %} · soma das pagantes{% endif %}</span></div>
+          {% set its = d.itens if (d.itens and d.itens | length > 1 and not d.valores_por_empresa) else [] %}
+          <div class="cv-kpi k1"><small>Honorários</small><b>{{ brl(d.valor) }}</b><span>por mês{% if d.valores_por_empresa %} · soma das pagantes{% elif its %} · {{ its | length }} serviços{% endif %}</span></div>
           <div class="cv-kpi k2"><small>Vencimento</small><b>dia {{ d.dia_vencimento }}</b><span>de cada mês</span></div>
           <div class="cv-kpi k3"><small>Início</small><b>{{ dia(d.inicio) }}</b><span>aviso prévio {{ d.aviso_previo }} dias</span></div>
           <div class="cv-kpi k4"><small>Reajuste</small><b>{% if d.reajuste_tipo == 'INDICE' %}{{ d.reajuste_indice or 'índice' }}{% if d.reajuste_mes %} em {{ d.reajuste_mes }}{% endif %}{% elif d.reajuste_tipo == 'SALARIO_MINIMO' %}Salário mínimo{% elif d.reajuste_tipo == 'SEM' %}sem reajuste{% elif d.reajuste_tipo == 'ESCALONADO' %}escalonado{% elif d.reajuste_tipo == 'DATA_PROPRIA' %}data própria{% else %}{{ d.reajuste_tipo or '—' }}{% endif %}</b><span>{% if d.reajuste_proximo and d.reajuste_tipo in ('SALARIO_MINIMO', 'INDICE', 'DATA_PROPRIA') %}próximo em {{ d.reajuste_proximo[5:7] }}/{{ d.reajuste_proximo[:4] }}{% else %}&nbsp;{% endif %}</span></div>
         </div>
+        {% if its %}<div class="cv-itens">{% for i in its %}<span><i class="fas fa-tag"></i> {{ i.descricao }} <b>{{ brl(i.valor) }}</b></span>{% endfor %}</div>{% endif %}
         <div class="cv-duo">
           <div>
             <span class="cv-lbl">Contratante{{ 's' if d.empresas | length > 1 }}</span>

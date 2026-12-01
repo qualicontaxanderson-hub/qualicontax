@@ -16,7 +16,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from models.prest_contrato import AREAS, QUALICONTAX, brl
+from models.prest_contrato import AREAS, QUALICONTAX, brl, itens_honorario
 from utils import prest_contrato_pdf as P
 from utils.extenso import inteiro_extenso
 from utils.texto import nome_proprio
@@ -113,6 +113,7 @@ def montar(dados, data_base=None):
     pagantes = [e for e in emps if (e.get('situacao') or 'PAGA') == 'PAGA']
     por_empresa = bool(dados.get('valores_por_empresa')) and len(pagantes) > 1
     total = _f(dados.get('valor'))
+    itens_hon = [{'descricao': i['descricao'], 'valor': float(i['valor']), 'texto': brl(i['valor'])} for i in itens_honorario(dados)]   # 01/12/2026
     linhas_hon = []
     for e in emps:
         sit = e.get('situacao') or 'PAGA'
@@ -147,7 +148,7 @@ def montar(dados, data_base=None):
         'empresas': emps, 'rede': rede, 'apelido': apelido, 'data': data, 'data_txt': _data_pt(data), 'validade_dias': validade, 'validade_ate': ate,
         'blocos': blocos, 'consideracoes': list(p.get('consideracoes') or []), 'extras': list(p.get('extras') or []),
         'extras_cobrados': dados.get('extras_cobrados', True),
-        'honorarios': linhas_hon, 'total': total, 'total_txt': brl(total), 'total_extenso': _reais_extenso(total),
+        'honorarios': linhas_hon, 'itens': itens_hon, 'total': total, 'total_txt': brl(total), 'total_extenso': _reais_extenso(total),
         'dia_vencimento': dados.get('dia_vencimento') or 10, 'reajuste': reaj, 'reajuste_curto': reaj_curto,
         'decimo': dados.get('decimo') or 'COBRADO', 'inicio_txt': 'na assinatura do contrato', 'contratada': dados.get('contratada') or QUALICONTAX,
         'assina': dados.get('assina') or {}, 'n_pagantes': len(pagantes), 'por_empresa': por_empresa,
@@ -214,20 +215,23 @@ def gerar_pdf(m, numero=None, aceite=None, recusa=None, situacao_txt=None):
     for h in m['honorarios']:
         lin.append([[Paragraph(_e(h['razao']), st['nome']), Paragraph(_e('CNPJ ' + (h['cnpj'] or '')), st['mi'])],
                     Paragraph(('<b>%s</b>' % brl(h['valor'])) if h['situacao'] == 'PAGA' else _e(h['texto']), st['ol'].clone('r3', alignment=2, textColor=P._TINTA if h['situacao'] == 'PAGA' else P._CINZA))])
-    if len(m['honorarios']) > 1:
+    for i in m['itens']:                             # 01/12/2026: cada serviço mensal numa linha, abaixo da empresa
+        lin.append([Paragraph(_e('· ' + i['descricao']), st['mi']), Paragraph(_e(i['texto']), st['ol'].clone('r3i', alignment=2, textColor=P._CINZA))])
+    if len(m['honorarios']) > 1 or m['itens']:
         lin.append([Paragraph('<b>TOTAL MENSAL%s</b>' % (' DO GRUPO' if m['rede'] else ''), st['nome']), Paragraph('<b>%s</b>' % m['total_txt'], st['ol'].clone('t3', alignment=2, fontSize=12.5, textColor=P._VERDE2))])
     t = Table(lin, colWidths=[LW * .66, LW * .34])
     sty = [('BOX', (0, 0), (-1, -1), .6, P._LINHA2), ('LINEBELOW', (0, 0), (-1, 0), .8, P._VERDE3), ('LINEBELOW', (0, 1), (-1, -2), .4, P._LINHA2),
            ('BACKGROUND', (0, 0), (-1, 0), P._FUNDO), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
            ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6), ('LEFTPADDING', (0, 0), (-1, -1), 8), ('RIGHTPADDING', (0, 0), (-1, -1), 8)]
-    if len(m['honorarios']) > 1:
+    if len(m['honorarios']) > 1 or m['itens']:
         sty.append(('BACKGROUND', (0, -1), (-1, -1), P._FUNDO2))
     t.setStyle(TableStyle(sty))
     dec = {'COBRADO': 'O 13º honorário é cobrado em duas parcelas, em novembro e dezembro.', 'UNICA': 'O 13º honorário é cobrado em parcela única, em dezembro.', 'ISENTO': 'Não há cobrança de 13º honorário.'}.get(m['decimo'], '')
     bloco += [Spacer(1, 4), t, Spacer(1, 6),
-              Paragraph(_e('Os honorários mensais somam %s (%s), vencendo todo dia %s de cada mês, com reajuste %s. %s Os valores valem para esta proposta até %s; '
+              Paragraph(_e('Os honorários mensais somam %s (%s)%s, vencendo todo dia %s de cada mês, com reajuste %s. %s Os valores valem para esta proposta até %s; '
                            'aceita, ela se converte no contrato de prestação de serviços, que é assinado eletronicamente por cada parte.'
-                           % (m['total_txt'], m['total_extenso'], m['dia_vencimento'], m['reajuste'], dec, m['validade_ate'].strftime('%d/%m/%Y'))), st['base'])]
+                           % (m['total_txt'], m['total_extenso'], (', compostos por ' + ' e '.join('%s (%s)' % (i['descricao'], i['texto']) for i in m['itens'])) if m['itens'] else '',
+                              m['dia_vencimento'], m['reajuste'], dec, m['validade_ate'].strftime('%d/%m/%Y'))), st['base'])]
     el.append(KeepTogether(bloco))
     if aceite:
         cx = Table([[[Paragraph('PROPOSTA ACEITA', st['ace_t']), Spacer(1, 3),

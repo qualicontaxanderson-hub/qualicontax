@@ -16,7 +16,7 @@ from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_t
 from flask_login import current_user
 
 from models.fin_contrato import FinContrato
-from models.prest_contrato import (AREAS, QUALICONTAX, SIGNATARIOS_QUALICONTAX, PrestContrato, brl)
+from models.prest_contrato import (AREAS, QUALICONTAX, SIGNATARIOS_QUALICONTAX, PrestContrato, brl, itens_honorario)
 from routes.financeiro import financeiro
 from utils import email_envio
 from utils.texto import nome_proprio
@@ -174,9 +174,23 @@ def _ler_form(f):
     extras = [s.strip() for s in f.getlist('servico_extra') if (s or '').strip()]
     if not areas and not extras:
         raise ValueError('Marque ao menos um serviço.')
-    valor = _dec_str(f.get('valor'))
-    if len(pagantes) > 1:                      # distribuído: a soma das pagantes é o honorário do contrato
+    # serviços mensais (01/12/2026 — Anderson: "alguns clientes têm mais de um serviço recorrente... igual ao Monjolo: Honorários e LMC"):
+    # a 1ª linha é o honorário contábil; as outras, cada uma com nome e valor; o valor do contrato é a soma
+    itens = []
+    descs, vals = f.getlist('item_desc'), f.getlist('item_valor')
+    for n, v in enumerate(vals):
+        desc = ' '.join((descs[n] if n < len(descs) else '').split())[:120]
+        v = _dec_str(v)
+        if n == 0:
+            desc = desc or 'Honorários contábeis'
+        elif not desc or float(v) <= 0:
+            raise ValueError('Dê nome e valor a cada serviço mensal, ou tire a linha vazia.')
+        if float(v) > 0:
+            itens.append({'descricao': desc, 'valor': v})
+    valor = ('%.2f' % sum(float(i['valor']) for i in itens)) if itens else _dec_str(f.get('valor'))
+    if len(pagantes) > 1:                      # distribuído: a soma das pagantes é o honorário do contrato (e os serviços não se separam)
         valor = '%.2f' % sum(float(e['valor']) for e in pagantes)
+        itens = []
     if float(valor) <= 0:
         raise ValueError('Informe o valor mensal dos honorários.')
     sign = PrestContrato.signatarios_qualicontax()
@@ -231,7 +245,7 @@ def _ler_form(f):
     rt = f.get('reajuste_tipo') if f.get('reajuste_tipo') in ('SALARIO_MINIMO', 'INDICE', 'DATA_PROPRIA', 'ESCALONADO', 'SEM') else 'SALARIO_MINIMO'
     dados = {
         'empresas': empresas, 'apelido': (f.get('apelido') or '').strip().upper() or None, 'areas': areas, 'servicos_extras': extras,
-        'valor': valor, 'valores_por_empresa': len(pagantes) > 1, 'dia_vencimento': int(f.get('dia_vencimento') or 10),
+        'valor': valor, 'itens': itens, 'valores_por_empresa': len(pagantes) > 1, 'dia_vencimento': int(f.get('dia_vencimento') or 10),
         # ramos cuja mensalidade sugerida a pessoa trouxe para o valor (24/11/2026): fica registrado como o valor foi composto
         'sugestoes': [{'ramo_id': int(x.split('|')[0]), 'nome': x.split('|')[1][:60], 'valor': x.split('|')[2]} for x in f.getlist('sugestao_ramo') if x.count('|') == 2 and x.split('|')[0].isdigit()],
         'reajuste_tipo': rt, 'reajuste_indice': (f.get('reajuste_indice') or '').strip().upper() or None if rt in ('INDICE', 'DATA_PROPRIA') else None,
@@ -508,7 +522,7 @@ def _honorario_do_contrato(c, aprovado_por, banco=None):
                                         'reajuste_obs': d.get('reajuste_escala') or d.get('reajuste_indice'), 'aprovado_por': aprovado_por,
                                         'proximo_reajuste': date(int(d['reajuste_proximo'][:4]), int(d['reajuste_proximo'][5:7]), 1) if d.get('reajuste_proximo') else None,
                                         'banco_boleto': str(banco['id']) if banco and not banco.get('padrao') else None},
-                                  itens=[{'descricao': 'Honorários contábeis', 'valor': valor}])
+                                  itens=_itens_fin(d, valor))
             avisos.append('%s: o honorário foi acertado para %s por mês (contrato alterado)' % (razao, brl(valor)))
             criados.append(fid)
             continue
@@ -516,7 +530,7 @@ def _honorario_do_contrato(c, aprovado_por, banco=None):
             avisos.append('%s já tinha honorário vigente de %s: ficou como estava (mude em Honorários, se precisar)' % (razao, brl(vig[0]['valor'])))
             continue
         fid = FinContrato.criar(cid, valor, int(d.get('dia_vencimento') or 10), inicio,
-                                [{'descricao': 'Honorários contábeis', 'valor': valor}],
+                                _itens_fin(d, valor),
                                 decimo_tipo=_DECIMO.get(d.get('decimo'), 'DUAS'), reajuste_tipo=reaj,
                                 reajuste_obs=d.get('reajuste_escala') or d.get('reajuste_indice'), criado_por=c['criado_por'], aprovado_por=aprovado_por,
                                 proximo_reajuste=date(int(d['reajuste_proximo'][:4]), int(d['reajuste_proximo'][5:7]), 1) if d.get('reajuste_proximo') else None,
@@ -525,6 +539,13 @@ def _honorario_do_contrato(c, aprovado_por, banco=None):
             FinContrato.atualizar(fid, {'banco_boleto': str(banco['id'])})
         criados.append(fid)
     return criados, avisos
+
+
+def _itens_fin(d, valor):
+    """Discriminação do honorário (fin_contrato_itens): os serviços mensais do contrato, quando há mais de um, ou a linha única.
+    É o que sai no texto da NFS-e e na janela de Honorários (01/12/2026)."""
+    its = itens_honorario(d)
+    return [{'descricao': i['descricao'], 'valor': str(i['valor'])} for i in its] if its else [{'descricao': 'Honorários contábeis', 'valor': valor}]
 
 
 def _tem_cobranca(fin_contrato_id):
@@ -585,8 +606,8 @@ def _form_ctx(cliente_id=None, fin_contrato_id=None, contrato=None, mais=None, p
         fin = (FinContrato.por_cliente(emp['id']) or [None])[0]
     if fin and not _aprovador() and emp and emp['id'] not in _escopo():
         fin = None                     # honorário de empresa fora dos lançamentos/carteira da pessoa: não mostra
-    if fin:
-        fin['itens'] = FinContrato.itens(fin['id'])
+    if fin:                                   # o honorário contábil vem primeiro: é a 1ª linha dos serviços mensais (01/12/2026)
+        fin['itens'] = sorted(FinContrato.itens(fin['id']), key=lambda i: 0 if 'honor' in (i['descricao'] or '').lower() else 1)
     # empresas com que a tela nasce: a escolhida e, num contrato em grupo, as outras marcadas na caixa (cada uma com o honorário que tiver)
     emps_ini = []
     if emp and not contrato:
