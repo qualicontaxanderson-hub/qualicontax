@@ -43,13 +43,19 @@
 .tj-sec.c-ambar .ct-chips button.on { background:#d97706; border-color:#d97706; }
 .ct-sug label { border-color:#fcd34d; background:#fffbeb; color:#92400e; } .ct-sug label.on { background:linear-gradient(135deg,#f59e0b,#b45309); border-color:#b45309; color:#fff; }
 /* serviços mensais (01/12/2026): linhas nome + valor, a 1ª é o honorário contábil */
-.ct-itens { display:flex; flex-direction:column; gap:6px; }
-.ct-item { display:flex; gap:8px; align-items:center; } .ct-item > input.ns-in { flex:1 1 240px; min-width:140px; } .ct-item .ns-money.fixo { flex:0 0 180px; }
-.ct-item.fixo > input.ns-in { font-weight:800; color:#92400e; }
-.ct-item .rm { flex:0 0 34px; height:36px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; color:#94a3b8; cursor:pointer; } .ct-item .rm:hover { color:#b91c1c; border-color:#fecaca; }
-.ct-itens-pe { display:flex; align-items:center; gap:12px; margin-top:8px; flex-wrap:wrap; } .ct-itens-tot { font-size:12.5px; color:#92400e; font-weight:600; } .ct-itens-tot b { font-size:14px; }
+.ct-quadro { counter-reset:it; border:1px solid #fde68a; background:#fffdf5; border-radius:14px; padding:10px 12px; }
+.ct-itens { display:flex; flex-direction:column; gap:8px; }
+.ct-item { display:grid; grid-template-columns:30px minmax(0,1fr) 210px 36px; gap:10px; align-items:center; }
+.ct-item .n { width:30px; height:30px; border-radius:50%; border:1px solid #fde68a; background:#fef3c7; color:#92400e; font-size:12.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; } .ct-item .n::before { counter-increment:it; content:counter(it); }
+.ct-item.fixo .n { background:linear-gradient(135deg,#f59e0b,#b45309); border-color:#b45309; color:#fff; }
+.ct-item > input.ns-in { height:46px; min-width:0; border-color:#fde68a; background:#fff; } .ct-item > input.ns-in:focus { border-color:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.16); } .ct-item.fixo > input.ns-in { font-weight:800; color:#92400e; }
+.ct-item .ns-money { height:46px; } .ct-item .ns-money > input.ns-in { font-size:19px; } .ct-item .ns-money:focus-within { border-color:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.16); }
+.ct-item .rm { width:36px; height:36px; border:1px solid #fde68a; border-radius:50%; background:#fff; color:#b45309; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:13px; } .ct-item .rm:hover { color:#fff; background:#b91c1c; border-color:#b91c1c; } .ct-item .rm.vazio { visibility:hidden; }
+.ct-itens-pe { display:flex; align-items:center; gap:12px; margin-top:10px; padding-top:10px; border-top:1px dashed #fde68a; flex-wrap:wrap; }
+.ct-itens-tot { margin-left:auto; display:inline-flex; align-items:baseline; gap:8px; background:linear-gradient(135deg,#f59e0b,#b45309); color:#fff; border-radius:10px; padding:7px 14px; } .ct-itens-tot small { font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; opacity:.92; } .ct-itens-tot b { font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; }
+.ct-itens-dist { font-size:12.5px; color:#92400e; font-weight:600; } .ct-itens-tot[hidden], .ct-itens-dist[hidden], .ct-mais[hidden] { display:none; }
 .tj-sec.c-ambar .ct-mais { border-color:#fcd34d; background:#fffbeb; color:#92400e; } .ct-mais small { font-weight:600; opacity:.8; }
-@media (max-width:640px) { .ct-item { flex-wrap:wrap; } .ct-item > input.ns-in { flex-basis:100%; } .ct-item .ns-money.fixo { flex:1 1 auto; } }
+@media (max-width:640px) { .ct-itens { gap:14px; } .ct-item { grid-template-columns:30px minmax(0,1fr) 36px; gap:8px; } .ct-item .rm { grid-column:3; grid-row:1; } .ct-item .ns-money { grid-column:2 / 4; } .ct-itens-tot { margin-left:0; } }
 /* condições e cláusulas: frases com destaque colorido */
 .ct-frase b { color:var(--cor-e, #0f172a); }
 /* resumo à direita: quatro cores, como os cartões do topo de Honorários */
@@ -227,7 +233,6 @@
 .ct-serv { display:flex; flex-direction:column; gap:6px; margin-top:10px; } .ct-serv .ns-in { text-transform:none; }
 .ns-money.ct-pct { width:150px; } .ns-money.ct-pct > input.ns-in { font-size:15px; }
 .ct-dia .ns-in { width:84px; text-align:center; font-weight:800; }
-.ct-valor .ns-money { height:52px; } .ct-valor .ns-money > input.ns-in { font-size:22px; }
 /* frase de leitura das condições / cláusulas */
 .ct-frase { display:flex; flex-wrap:wrap; gap:6px 0; font-size:13px; color:#334155; line-height:1.5; }
 .ct-abre { cursor:pointer; } h4.ct-abre:hover, .ct-frase.ct-abre:hover { color:var(--cor-e, #0f172a); } .ct-frase.ct-abre { border-radius:10px; margin:0 -8px; padding:4px 8px; } .ct-frase.ct-abre:hover { background:var(--cor-f, #f8fafc); }
@@ -411,12 +416,14 @@
          a 1ª linha é o honorário contábil; "Outro serviço mensal" soma no valor do contrato e vira a discriminação do honorário na aprovação #}
       {% set its = dados.itens if (dados and dados.itens) else (fin.itens if (fin and fin.itens and not dados) else []) %}
       {% set it0 = its[0] if its else none %}
-      <div class="ns-campo ct-valor" style="flex:1 1 420px"><label>Serviços mensais <small>a soma é o honorário do contrato</small></label>
+      <div class="ns-campo ct-valor" style="flex:1 1 100%"><label>Serviços mensais <small>a soma é o honorário do contrato</small></label>
+        <div class="ct-quadro">
         <div class="ct-itens" id="ct-itens">
-          <div class="ct-item fixo"><input type="text" class="ns-in" name="item_desc" value="{{ it0.descricao if it0 else 'Honorários contábeis' }}" maxlength="120" title="nome do serviço"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" id="ct-valor" value="{{ it0.valor if it0 else (dados.valor or (fin.valor if fin else '')) }}" placeholder="0,00"></div></div>
-          {% for i in its[1:] %}<div class="ct-item"><input type="text" class="ns-in" name="item_desc" value="{{ i.descricao }}" maxlength="120" placeholder="serviço mensal, ex.: LMC"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" value="{{ i.valor }}" placeholder="0,00"></div><button type="button" class="rm" title="Tirar este serviço" onclick="this.closest('.ct-item').remove(); ctResumo();"><i class="fas fa-xmark"></i></button></div>{% endfor %}
+          <div class="ct-item fixo"><span class="n"></span><input type="text" class="ns-in" name="item_desc" value="{{ it0.descricao if it0 else 'Honorários contábeis' }}" maxlength="120" title="nome do serviço"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" id="ct-valor" value="{{ it0.valor if it0 else (dados.valor or (fin.valor if fin else '')) }}" placeholder="0,00"></div><span class="rm vazio"></span></div>
+          {% for i in its[1:] %}<div class="ct-item"><span class="n"></span><input type="text" class="ns-in" name="item_desc" value="{{ i.descricao }}" maxlength="120" placeholder="serviço mensal, ex.: LMC"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" value="{{ i.valor }}" placeholder="0,00"></div><button type="button" class="rm" title="Tirar este serviço" onclick="this.closest('.ct-item').remove(); ctResumo();"><i class="fas fa-xmark"></i></button></div>{% endfor %}
         </div>
-        <div class="ct-itens-pe"><button type="button" class="ct-mais" id="ct-item-mais" onclick="ctItemMais()"><i class="fas fa-plus"></i> Outro serviço mensal <small>ex.: LMC, folha de outra empresa</small></button><span class="ct-itens-tot" id="ct-itens-tot" hidden>total <b></b> por mês</span><span class="ct-itens-tot" id="ct-itens-dist" hidden>com mais de uma pagante, o valor é por empresa</span></div>
+        <div class="ct-itens-pe"><button type="button" class="ct-mais" id="ct-item-mais" onclick="ctItemMais()"><i class="fas fa-plus"></i> Outro serviço mensal <small>ex.: LMC, folha de outra empresa</small></button><span class="ct-itens-tot" id="ct-itens-tot" hidden><small>total por mês</small><b></b></span><span class="ct-itens-dist" id="ct-itens-dist" hidden><i class="fas fa-scale-balanced"></i> com mais de uma pagante, o valor é por empresa</span></div>
+        </div>
         <input type="hidden" name="valor" id="ct-valor-tot" value="{{ dados.valor or (fin.valor if fin else '') }}">
       </div>
       <div class="ns-campo"><label>Vence no dia</label><div class="ct-chips ct-dia" id="ct-dias">{% for d in (4, 10, 15, 20, 25, 30) %}<button type="button" data-v="{{ d }}" class="{{ 'on' if dia|int == d }}" onclick="ctDia(this)">{{ d }}</button>{% endfor %}<input type="text" class="ns-in" id="ct-dia-outro" placeholder="outro" inputmode="numeric" maxlength="2" value="{{ dia if dia|int not in (4, 10, 15, 20, 25, 30) else '' }}" oninput="ctDiaOutro(this)"></div></div>
@@ -674,7 +681,7 @@ function ctSoma() {
 function ctItens() { return Array.prototype.map.call(document.querySelectorAll('#ct-itens .ct-item'), function (r) { return { desc: r.querySelector('[name=item_desc]').value.trim(), val: num(r.querySelector('[name=item_valor]').value) }; }); }
 function ctItemMais() {
     var r = document.createElement('div'); r.className = 'ct-item';
-    r.innerHTML = '<input type="text" class="ns-in" name="item_desc" maxlength="120" placeholder="serviço mensal, ex.: LMC"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" placeholder="0,00"></div><button type="button" class="rm" title="Tirar este serviço" onclick="this.closest(\'.ct-item\').remove(); ctResumo();"><i class="fas fa-xmark"></i></button>';
+    r.innerHTML = '<span class="n"></span><input type="text" class="ns-in" name="item_desc" maxlength="120" placeholder="serviço mensal, ex.: LMC"><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="item_valor" placeholder="0,00"></div><button type="button" class="rm" title="Tirar este serviço" onclick="this.closest(\'.ct-item\').remove(); ctResumo();"><i class="fas fa-xmark"></i></button>';
     $('ct-itens').appendChild(r); if (window.Dinheiro) Dinheiro.ligar(r); r.querySelector('[name=item_desc]').focus(); ctResumo();
 }
 // ---- sugestão de mensalidade pelos ramos: a soma dos marcados vira o valor ----
