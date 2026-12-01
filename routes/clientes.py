@@ -2415,8 +2415,11 @@ def _nome_base_pfx(nome):
 # confundir com nome que contenha "senha" por acaso ("Senhas 175.pfx" não
 # casa; "senha1234" colado também não: é "senha 1234", "senha-1234", "senha=1234").
 _RE_SENHA_NO_NOME = re.compile(r'(?:^|[\s_\-.])senha[\s:=_\-]+(.+?)(?:\s+-\s+.*)?$', re.IGNORECASE)
+# 01/12/2026: o traço colado na validade (" -Venc 19.11.26") também é rabo — o
+# certificado da 5029 ficava na _ENTRADA como "senha errada" porque a senha lida
+# levava " -Venc" junto.
 _RE_SENHA_RABO = re.compile(
-    r'\s+(?:(?:venc|valid|valiad|validade|vencimento|val)\b.*|\(?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b.*)$',
+    r'\s+(?:-\s*)?(?:(?:venc|valid|valiad|validade|vencimento|val)\b.*|\(?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b.*)$',
     re.IGNORECASE)
 
 
