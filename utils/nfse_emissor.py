@@ -753,6 +753,29 @@ def _enviar_sp(emitida_id, numero, p: Pedido, cfg, agora):
          p.valor_servico - p.total_retencoes, emitida_id))
 
 
+_FORA_DA_FONTE = {'→': '->', '←': '<-', '↔': '<->', '⇒': '=>', '…': '...', '•': '-', '✓': 'OK', '✔': 'OK',
+                  '−': '-', ' ': ' ', '–': '-', '—': '-', '“': '"', '”': '"', '‘': "'", '’': "'"}
+
+
+def xml_para_pdf(xml: str) -> str:
+    """O gerador do DANFSe (brazilfiscalreport) escreve com a fonte Helvetica, que só tem os caracteres do cp1252.
+    Um "→" na descrição do serviço (nota 6 da Midas, 01/12/2026) derrubava o PDF inteiro. Aqui cada caractere que a
+    fonte não tem vira o equivalente em texto simples (→ vira ->, … vira ...); o que não tem equivalente vira '?'.
+    Só para montar o PDF: o XML guardado e o que vai ao Sefin não mudam."""
+    import unicodedata
+    out = []
+    for ch in xml or '':
+        try:
+            ch.encode('cp1252')
+            out.append(ch)
+        except UnicodeEncodeError:
+            if ch in _FORA_DA_FONTE:
+                out.append(_FORA_DA_FONTE[ch]); continue
+            base = unicodedata.normalize('NFKD', ch).encode('cp1252', 'ignore').decode('cp1252')
+            out.append(base or '?')
+    return ''.join(out)
+
+
 def xml_nfse_da_linha(linha) -> str:
     """O XML da NFS-e autorizada: do Dropbox quando arquivado, senão do que o Sefin devolveu
     (``raw_resposta.nfseXmlGZipB64``) ou do retorno da prefeitura (``raw_resposta.xml``)."""

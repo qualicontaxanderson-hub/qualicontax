@@ -640,7 +640,7 @@ def nota_pdf(nota_id):
         return ('O XML desta NFS-e não está disponível.', 404)
     try:
         from brazilfiscalreport.danfse import Danfse
-        pdf = bytes(Danfse(xml=xml).output())
+        pdf = bytes(Danfse(xml=nfse_emissor.xml_para_pdf(xml)).output())   # caracteres fora da fonte viram texto simples (01/12/2026)
     except Exception:
         logger.exception('[nfse-emissao] falha ao gerar o DANFSe da nota %s', nota_id)
         return ('Não foi possível montar o PDF desta nota. Baixe o XML por enquanto.', 422)
