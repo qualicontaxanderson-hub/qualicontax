@@ -21,6 +21,7 @@ STATUS = {
     'APROVADO':  ('Aprovado',          'tx-ok',   'fa-circle-check'),
     'ACEITO':    ('Aceito pelo cliente', 'tx-ok', 'fa-file-signature'),
     'COBRANCA':  ('Em cobrança',       'tx-hoje', 'fa-barcode'),
+    'ANDAMENTO': ('Em andamento · a receber', 'tx-rosa', 'fa-hand-holding-dollar'),   # entrada cobrada, restante em partes (01/12/2026)
     'CONCLUIDO': ('Concluído',         'tx-fut',  'fa-flag-checkered'),
     'REPROVADO': ('Reprovado',         'tx-ina',  'fa-rotate-left'),
     'CANCELADO': ('Cancelado',         'tx-perd', 'fa-ban'),
@@ -88,6 +89,9 @@ class Orcamento:
         o['pagador_outro'] = bool(o['pagador_id'] and o['pagador_id'] != o['cliente_id'])
         if not o['pagador_outro']:
             o['pagador_nome'] = o.get('cliente_nome')
+        # entrada + restante a combinar (01/12/2026): o cliente paga uma parte no começo e o resto em partes, conforme o serviço for liberado
+        o['entrada'] = bool(o.get('entrada_valor'))
+        o['restante'] = (Decimal(str(o.get('total') or 0)) - Decimal(str(o['entrada_valor']))).quantize(Decimal('0.01')) if o['entrada'] else None
         return o
 
     @staticmethod
@@ -169,6 +173,21 @@ class Orcamento:
         parcelas = f.get('parcelas', type=int) or None
         if parcelas and not (1 <= parcelas <= 12):
             raise ValueError('Parcelas: de 1 a 12.')
+        # entrada + restante a combinar (01/12/2026 — Anderson: "a entrada é de 5000,00 e o restante à combinar... em 2, 3 ou
+        # mais vezes, como o serviço for sendo liberado")
+        entrada = f.get('entrada') == '1'
+        ev = evenc = None
+        if entrada:
+            ev = _d(f.get('entrada_valor'))
+            if ev is None or ev <= 0:
+                raise ValueError('Entrada + a combinar: diga o valor da entrada.')
+            try:
+                evenc = date.fromisoformat((f.get('entrada_vencimento') or '').strip())
+            except ValueError:
+                raise ValueError('Entrada + a combinar: diga quando a entrada vence.')
+            if como == 'MENSAL':
+                raise ValueError('Entrada + a combinar é para cobrança por boleto, não na mensalidade.')
+            parcelas = None
         ct = f.get('comissao_tipo') if f.get('comissao_tipo') in COMISSAO else 'PADRAO'
         cv = _d(f.get('comissao_valor')) if ct in ('PCT', 'FIXO') else None
         if ct in ('PCT', 'FIXO') and (cv is None or cv <= 0 or (ct == 'PCT' and cv > 100)):
@@ -196,7 +215,10 @@ class Orcamento:
             raise ValueError('Quem paga precisa ser uma das empresas do orçamento.')
         if modo != 'UNICA' or not mais or not pagador or pagador == cid:
             pagador = None
+        if entrada and modo == 'POR_EMPRESA':
+            raise ValueError('Entrada + a combinar não combina com um boleto por empresa: escolha "um boleto para tudo".')
         return {'cliente_id': cid, 'cobranca_modo': modo, 'pagador_cliente_id': pagador, 'titulo': ' '.join((f.get('titulo') or '').split())[:160] or None, 'como': como, 'parcelas': parcelas,
+                'entrada_valor': ev, 'entrada_vencimento': evenc,
                 'comissao_tipo': ct, 'comissao_valor': cv, 'validade': validade, 'empresas_mais': mais, 'empresa_nova_nome': nova,
                 'solicitante_nome': sol, 'solicitante_email': sol_email, 'solicitante_fone': sol_fone, 'interno': interno,
                 'observacao': (f.get('observacao') or '').strip()[:4000].upper() or None,
@@ -265,15 +287,16 @@ class Orcamento:
         if Orcamento._abertura_pf(d['cliente_id'], itens) and not d['empresa_nova_nome']:
             raise ValueError('Abertura de empresa para pessoa física: diga o nome da empresa nova.')
         total = sum((i['valor_total'] for i in itens), Decimal('0'))
+        Orcamento._confere_entrada(d, total)
         nova_id = Orcamento._avulso_abertura(d, usuario)
         oid = execute_query("""INSERT INTO com_orcamentos (empresa_id, numero, cliente_id, titulo, status, validade, como, parcelas, comissao_tipo,
                                    comissao_valor, total, observacao, nota_interna, token, criado_por, solicitante_nome, solicitante_email, solicitante_fone, interno,
-                                   empresa_nova_nome, empresa_nova_id, cobranca_modo, pagador_cliente_id)
-                               VALUES (%s, %s, %s, %s, 'RASCUNHO', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                   empresa_nova_nome, empresa_nova_id, cobranca_modo, pagador_cliente_id, entrada_valor, entrada_vencimento)
+                               VALUES (%s, %s, %s, %s, 'RASCUNHO', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                             (empresa_id, novo_numero(), d['cliente_id'], d['titulo'], d['validade'], d['como'], d['parcelas'], d['comissao_tipo'],
                              d['comissao_valor'], total, d['observacao'], d['nota_interna'], secrets.token_urlsafe(24)[:40], usuario.id,
                              d['solicitante_nome'], d['solicitante_email'], d['solicitante_fone'], d['interno'], d['empresa_nova_nome'], nova_id,
-                             d['cobranca_modo'], d['pagador_cliente_id']), fetch=False)
+                             d['cobranca_modo'], d['pagador_cliente_id'], d['entrada_valor'], d['entrada_vencimento']), fetch=False)
         Orcamento._gravar_empresas(oid, d['cliente_id'], d['empresas_mais'])
         Orcamento._gravar_itens(oid, itens)
         Orcamento.evento(oid, 'criado', 'Orçamento montado: %d serviço%s, total R$ %s' % (len(itens), 's' if len(itens) != 1 else '', _brl(total)), usuario)
@@ -296,18 +319,19 @@ class Orcamento:
         if Orcamento._abertura_pf(d['cliente_id'], itens) and not d['empresa_nova_nome']:
             raise ValueError('Abertura de empresa para pessoa física: diga o nome da empresa nova.')
         total = sum((i['valor_total'] for i in itens), Decimal('0'))
+        Orcamento._confere_entrada(d, total)
         nova_id = o.get('empresa_nova_id') if (o.get('empresa_nova_id') and o.get('empresa_nova_nome') == d['empresa_nova_nome']) else Orcamento._avulso_abertura(d, usuario)
         execute_query("""UPDATE com_orcamentos SET cliente_id = %s, titulo = %s, validade = %s, como = %s, parcelas = %s, comissao_tipo = %s,
                              comissao_valor = %s, total = %s, observacao = %s, nota_interna = %s, status = 'RASCUNHO', motivo = NULL,
                              solicitante_nome = %s, solicitante_email = %s, solicitante_fone = %s, interno = %s, empresa_nova_nome = %s, empresa_nova_id = %s,
-                             cobranca_modo = %s, pagador_cliente_id = %s,
+                             cobranca_modo = %s, pagador_cliente_id = %s, entrada_valor = %s, entrada_vencimento = %s,
                              aprovado_por = NULL, aprovado_em = NULL, enviado_em = NULL, enviado_para = NULL, pdf_sha256 = NULL,
                              codigo_hash = NULL, codigo_enviado_em = NULL, codigo_para = NULL, codigo_tentativas = 0,
                              aceito_em = NULL, aceito_nome = NULL, aceito_cpf = NULL, aceito_email = NULL, aceito_ip = NULL, aceito_agente = NULL, aceito_hash = NULL,
                              feito_em = NULL, lancamento_id = NULL WHERE id = %s""",
                       (d['cliente_id'], d['titulo'], d['validade'], d['como'], d['parcelas'], d['comissao_tipo'], d['comissao_valor'], total,
                        d['observacao'], d['nota_interna'], d['solicitante_nome'], d['solicitante_email'], d['solicitante_fone'], d['interno'], d['empresa_nova_nome'], nova_id,
-                       d['cobranca_modo'], d['pagador_cliente_id'], oid), fetch=False)
+                       d['cobranca_modo'], d['pagador_cliente_id'], d['entrada_valor'], d['entrada_vencimento'], oid), fetch=False)
         Orcamento._gravar_empresas(oid, d['cliente_id'], d['empresas_mais'])
         execute_query('DELETE FROM com_orcamento_itens WHERE orcamento_id = %s', (oid,), fetch=False)
         Orcamento._gravar_itens(oid, itens)
@@ -318,6 +342,23 @@ class Orcamento:
             extra = ' · volta para rascunho e passa de novo pela aprovação'
         Orcamento.evento(oid, 'editado', 'Orçamento alterado: %d serviço%s, total R$ %s (antes R$ %s)%s' % (len(itens), 's' if len(itens) != 1 else '', _brl(total), _brl(o['total']), extra), usuario)
         return oid
+
+    @staticmethod
+    def _confere_entrada(d, total):
+        if d.get('entrada_valor') is not None and d['entrada_valor'] >= total:
+            raise ValueError('A entrada precisa ser menor que o total do orçamento (R$ %s).' % _brl(total))
+
+    @staticmethod
+    def cobrado(ids):
+        """Quanto cada orçamento já mandou para a cobrança — entrada e partes (01/12/2026): soma dos lançamentos vivos
+        (não cancelados nem reprovados) e quantos ainda aguardam aprovação. {orcamento_id: (soma, aguardando)}."""
+        ids = [int(i) for i in ids if i]
+        if not ids:
+            return {}
+        rows = execute_query("""SELECT orcamento_id, COALESCE(SUM(valor_total), 0) v, COALESCE(SUM(status = 'LANCADO'), 0) ag FROM fin_lancamentos
+                                 WHERE orcamento_id IN (%s) AND status NOT IN ('CANCELADO', 'REPROVADO') GROUP BY orcamento_id""" % ','.join(['%s'] * len(ids)),
+                             tuple(ids), fetch=True) or []
+        return {r['orcamento_id']: (Decimal(str(r['v'])).quantize(Decimal('0.01')), int(r['ag'] or 0)) for r in rows}
 
     @staticmethod
     def _gravar_itens(oid, itens):

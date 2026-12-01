@@ -244,7 +244,11 @@ def gerar_pdf(o, itens, link=None, data_doc=None):
     como = {'BOLETO_NOTA': 'Boleto bancário com nota fiscal de serviço', 'BOLETO': 'Boleto bancário', 'MENSAL': 'Incluído na mensalidade dos honorários'}.get(o.get('como'))
     pag = [Paragraph('PAGAMENTO', st['k'])]
     if como:
-        pag.append(Paragraph(_esc(como) + ((', em %d parcelas' % o['parcelas']) if o.get('parcelas') and o['parcelas'] > 1 else ', à vista'), st['obs']))
+        pag.append(Paragraph(_esc(como) + ((', em %d parcelas' % o['parcelas']) if o.get('parcelas') and o['parcelas'] > 1 else ('' if o.get('entrada_valor') else ', à vista')), st['obs']))
+    if o.get('entrada_valor'):                       # entrada + restante a combinar (01/12/2026)
+        ev = Decimal(str(o['entrada_valor']))
+        pag.append(Paragraph('<b>Entrada de %s</b>, com vencimento em <b>%s</b>. O restante, <b>%s</b>, é combinado entre as partes e cobrado em parcelas conforme o serviço for sendo liberado.'
+                             % (_brl(ev), o['entrada_vencimento'].strftime('%d/%m/%Y') if o.get('entrada_vencimento') else 'data a combinar', _brl(total - ev)), st['obs']))
     if o.get('por_empresa'):
         pag.append(Paragraph('Um boleto para cada empresa, com os serviços dela.', st['obs']))
     elif o.get('pagador_outro'):

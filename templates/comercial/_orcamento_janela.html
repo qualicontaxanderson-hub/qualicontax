@@ -26,7 +26,7 @@
   <div class="tj-kpis">
     <div><i class="fas fa-user-pen"></i><div><dt>Montado por</dt><dd>{{ o.criado_por_nome or '—' }}</dd><small>{{ o.criado_em.strftime('%d/%m/%Y %H:%M') }}</small></div></div>
     <div><i class="fas fa-stamp"></i><div><dt>Aprovação</dt><dd>{% if o.aprovado_em %}{{ o.aprovado_por_nome or 'aprovado' }}{% elif o.status == 'APROVACAO' %}aguardando{% elif o.status == 'REPROVADO' %}reprovado{% else %}—{% endif %}</dd><small>{% if o.aprovado_em %}{{ o.aprovado_em.strftime('%d/%m/%Y %H:%M') }}{% elif o.status == 'RASCUNHO' %}ainda não pedida{% else %}&nbsp;{% endif %}</small></div></div>
-    <div><i class="fas fa-route"></i><div><dt>Como cobrar</dt><dd>{{ COMO.get(o.como, 'a definir') }}</dd><small>{% if o.parcelas and o.parcelas > 1 %}{{ o.parcelas }} parcelas{% else %}à vista{% endif %}</small></div></div>
+    <div><i class="fas fa-route"></i><div><dt>Como cobrar</dt><dd>{{ COMO.get(o.como, 'a definir') }}</dd><small>{% if o.entrada_valor %}entrada {{ o.entrada_valor | float | format_currency }}{% if o.entrada_vencimento %} até {{ o.entrada_vencimento.strftime('%d/%m') }}{% endif %} · restante a combinar{% elif o.parcelas and o.parcelas > 1 %}{{ o.parcelas }} parcelas{% else %}à vista{% endif %}</small></div></div>
     <div><i class="fas fa-hand-holding-dollar"></i><div><dt>Comissão pedida</dt><dd>{% if o.comissao_tipo == 'PCT' %}{{ '%g' % (o.comissao_valor | float) }}%{% elif o.comissao_tipo == 'FIXO' %}{{ o.comissao_valor | float | format_currency }}{% elif o.comissao_tipo == 'SEM' %}sem comissão{% else %}padrão da pessoa{% endif %}</dd><small>quem aprova a cobrança confirma</small></div></div>
     <div><i class="fas {{ 'fa-file-signature' if o.aceito_em else 'fa-envelope-open-text' }}"></i><div><dt>Cliente</dt><dd>{% if o.interno %}controle interno{% elif o.aceito_em %}aceitou pelo link{% elif o.enviado_em %}recebeu, aguardando aceite{% else %}ainda não recebeu{% endif %}</dd><small>{% if o.aceito_em %}{{ o.aceito_nome }} · {{ o.aceito_em.strftime('%d/%m/%Y %H:%M') }}{% elif o.enviado_em %}{{ o.enviado_em.strftime('%d/%m/%Y %H:%M') }} · {{ o.enviado_para or 'pelo WhatsApp' }}{% elif o.interno %}não vai ao cliente{% elif o.status == 'APROVADO' %}mande o PDF ao lado{% else %}&nbsp;{% endif %}</small></div></div>
   </div>
@@ -37,13 +37,15 @@
         <h4><i class="fas fa-timeline"></i> Linha do tempo</h4>
         <ol class="tj-tl">
           {% set cores = {'criado': ('', 'fa-pen-ruler'), 'editado': ('', 'fa-pen'), 'aprovacao': ('tj-laranja', 'fa-stamp'), 'aprovado': ('tj-verde', 'fa-circle-check'), 'reprovado': ('tj-verm', 'fa-rotate-left'),
-                         'enviado': ('tj-azul', 'fa-envelope'), 'aceito': ('tj-verde', 'fa-file-signature'), 'cobranca': ('tj-azul', 'fa-barcode'), 'concluido': ('tj-verde', 'fa-flag-checkered'), 'cancelado': ('tj-verm', 'fa-ban'), 'nota': ('tj-azul', 'fa-comment')} %}
+                         'enviado': ('tj-azul', 'fa-envelope'), 'aceito': ('tj-verde', 'fa-file-signature'), 'cobranca': ('tj-azul', 'fa-barcode'), 'parte': ('tj-rosa', 'fa-hand-holding-dollar'), 'concluido': ('tj-verde', 'fa-flag-checkered'), 'cancelado': ('tj-verm', 'fa-ban'), 'nota': ('tj-azul', 'fa-comment')} %}
           {% for e in eventos %}{% set c = cores.get(e.tipo, ('', 'fa-circle')) %}
           <li class="{{ c[0] }}"><i class="fas {{ c[1] }}"></i><div><b>{{ e.texto }}</b>{% if e.usuario_nome and e.tipo == 'nota' %}<small>{{ e.usuario_nome }}</small>{% endif %}</div><time>{{ e.quando.strftime('%d/%m/%y %H:%M') }}</time></li>
           {% endfor %}
           {% if o.status == 'APROVACAO' %}<li class="tj-laranja fut"><i class="fas fa-hourglass-half"></i><div><b>Aguardando a aprovação do escritório</b></div><time></time></li>
           {% elif o.status == 'APROVADO' and not o.interno and o.enviado_em %}<li class="tj-laranja fut"><i class="fas fa-hourglass-half"></i><div><b>Aguardando o aceite do cliente pelo link</b><small>o código vai para {{ o.enviado_para }}</small></div><time></time></li>
+          {% elif o.status in ('APROVADO', 'ACEITO') and o.entrada_valor %}<li class="tj-rosa fut"><i class="fas fa-arrow-right"></i><div><b>Próximo: {% if not o.enviado_em and not o.interno %}mandar ao cliente aceitar e {% endif %}cobrar a entrada de {{ o.entrada_valor | float | format_currency }}</b><small>o restante ({{ o.restante | float | format_currency }}) é cobrado em partes, conforme o serviço for liberado</small></div><time></time></li>
           {% elif o.status in ('APROVADO', 'ACEITO') %}<li class="tj-verde fut"><i class="fas fa-arrow-right"></i><div><b>Próximo: {% if not o.enviado_em and not o.interno %}mandar ao cliente aceitar e {% endif %}fazer o serviço, depois "Serviço feito: cobrar"</b></div><time></time></li>
+          {% elif o.status == 'ANDAMENTO' %}<li class="tj-rosa fut"><i class="fas fa-hand-holding-dollar"></i><div><b>Em andamento: falta receber {{ a_receber | float | format_currency }}</b><small>cobre as partes conforme o serviço for sendo liberado; cobrado o total, o orçamento conclui</small></div><time></time></li>
           {% elif o.status == 'COBRANCA' %}<li class="tj-azul fut"><i class="fas fa-hourglass-half"></i><div><b>Aguardando a aprovação da cobrança em Financeiro › Lançamentos</b></div><time></time></li>{% endif %}
         </ol>
         {% if o.motivo and o.status in ('REPROVADO', 'CANCELADO') %}<div class="tj-aviso"><i class="fas fa-quote-left"></i> {{ o.motivo }}</div>{% endif %}
@@ -66,6 +68,7 @@
             {% for i in itens if i.cliente_id not in ids %}{{ it_linha(i) }}{% endfor %}
           {% else %}{% for i in itens %}{{ it_linha(i) }}{% endfor %}{% endif %}
           <div class="tj-it tj-it-tot"><span>Total</span><b>{{ o.total | float | format_currency }}</b></div>
+          {% if o.entrada_valor %}<div class="tj-it"><span style="color:#9d174d; font-weight:700">entrada{% if o.entrada_vencimento %} · vence {{ o.entrada_vencimento.strftime('%d/%m/%Y') }}{% endif %}</span><b style="color:#9d174d">{{ o.entrada_valor | float | format_currency }}</b></div><div class="tj-it"><span style="color:#64748b">restante a combinar, em partes</span><b style="color:#64748b">{{ o.restante | float | format_currency }}</b></div>{% endif %}
           {% if n_nota and n_nota != itens|length %}<div class="tj-it"><span style="color:#64748b">nota fiscal</span><b style="color:#64748b">{{ total_nota | float | format_currency }}</b></div><div class="tj-it"><span style="color:#64748b">boleto</span><b style="color:#64748b">{{ o.total | float | format_currency }}</b></div>{% endif %}
         </div>
         {% if o.titulo %}<p style="margin:10px 0 0; font-size:13px"><b>Assunto:</b> {{ o.titulo }}</p>{% endif %}
@@ -79,9 +82,10 @@
       </section>
       {% if lancs %}
       <section class="tj-sec">
-        <h4><i class="fas fa-barcode"></i> Cobrança no Financeiro{% if lancs | length > 1 %} <small>· um lançamento por empresa</small>{% endif %}</h4>
+        <h4><i class="fas fa-barcode"></i> {% if o.entrada_valor %}Entrada e partes cobradas{% else %}Cobrança no Financeiro{% endif %}{% if lancs | length > 1 and not o.entrada_valor %} <small>· um lançamento por empresa</small>{% endif %}</h4>
+        {% if o.entrada_valor %}<div class="tj-it" style="border:0"><span style="color:#64748b">já cobrado {{ cobrado | float | format_currency }} de {{ o.total | float | format_currency }}</span><b style="color:#9d174d">a receber {{ a_receber | float | format_currency }}</b></div>{% endif %}
         {% for l in lancs %}
-        <div class="tj-it"><span>Lançamento nº {{ l.id }}{% if lancs | length > 1 %} · {{ l.nome_razao_social }}{% endif %} · {{ {'LANCADO': 'aguardando aprovação', 'APROVADO': 'aprovado', 'FATURADO': 'cobrado', 'REPROVADO': 'reprovado', 'CANCELADO': 'cancelado'}.get(l.status, l.status) }}{% if l.pagador_nome %} · <small>boleto em nome de {{ l.pagador_nome }}</small>{% endif %}</span><b>{{ l.valor_total | float | format_currency }}</b></div>
+        <div class="tj-it"><span>{% if o.entrada_valor %}<b style="color:#9d174d">{{ (l.descricao or 'Parte').split(':')[0] }}</b> · {% endif %}Lançamento nº {{ l.id }}{% if lancs | length > 1 and not o.entrada_valor %} · {{ l.nome_razao_social }}{% endif %} · {{ {'LANCADO': 'aguardando aprovação', 'APROVADO': 'aprovado', 'FATURADO': 'cobrado', 'REPROVADO': 'reprovado', 'CANCELADO': 'cancelado'}.get(l.status, l.status) }}{% if l.pagador_nome %} · <small>boleto em nome de {{ l.pagador_nome }}</small>{% endif %}</span><b>{{ l.valor_total | float | format_currency }}</b></div>
         <div class="tj-bts" style="margin:6px 0 10px"><a href="{{ url_for('financeiro.lancamentos', aba='apr' if l.status == 'LANCADO' else 'com') }}#l{{ l.id }}"><i class="fas fa-arrow-right"></i> Abrir em Lançamentos</a>
           {% if l.titulo_id %}<a href="{{ url_for('financeiro.titulo_cobranca', titulo_id=l.titulo_id) }}" target="_blank"><i class="fas fa-file-invoice-dollar"></i> Ver a cobrança</a>{% endif %}</div>
         {% endfor %}
@@ -131,17 +135,43 @@
             </div>{% endif %}
           </div>{% endif %}
           <div class="tj-acao-bl" data-foco="cobrar">
-            <div class="tj-acao-t"><i class="fas fa-barcode"></i> Serviço feito: cobrar <small>cria o lançamento no Financeiro</small></div>
+            {% if o.entrada_valor %}<div class="tj-acao-t"><i class="fas fa-hand-holding-dollar"></i> Cobrar a entrada <small>{{ o.entrada_valor | float | format_currency }} · o restante vem em partes</small></div>
+            {% else %}<div class="tj-acao-t"><i class="fas fa-barcode"></i> Serviço feito: cobrar <small>cria o lançamento no Financeiro</small></div>{% endif %}
             <form method="POST" action="{{ url_for('comercial.orcamento_cobrar', oid=o.id) }}" class="tj-cobrar" id="ocCobrarForm">
-              <input type="hidden" name="como" id="ocCbComo" value="{{ o.como or ('BOLETO_NOTA' if n_nota else 'BOLETO') }}"><input type="hidden" name="vencimento" id="ocCbVenc" value="">
+              <input type="hidden" name="como" id="ocCbComo" value="{{ o.como if (o.como and not (o.entrada_valor and o.como == 'MENSAL')) else ('BOLETO_NOTA' if n_nota else 'BOLETO') }}"><input type="hidden" name="vencimento" id="ocCbVenc" value="">
               <div class="ns-seg" id="ocCbSeg">
-                <button type="button" data-v="BOLETO_NOTA"{{ ' disabled title="nenhum item entra na nota"' if not n_nota }}>Boleto + nota</button><button type="button" data-v="BOLETO">Só boleto</button><button type="button" data-v="MENSAL">Na mensalidade</button></div>
+                <button type="button" data-v="BOLETO_NOTA"{{ ' disabled title="nenhum item entra na nota"' if not n_nota }}>Boleto + nota</button><button type="button" data-v="BOLETO">Só boleto</button><button type="button" data-v="MENSAL"{{ ' disabled title="entrada + a combinar é por boleto"' if o.entrada_valor }}>Na mensalidade</button></div>
               <div id="ocCbVencBox"><small class="tj-mini">vence em</small>
                 <div class="oc-chips" id="ocCbDatas">{% for iso, rot, dm, on in datas_venc %}<button type="button" data-v="{{ iso }}"{{ ' class=on' if on }}>{{ rot }} <small>{{ dm }}</small></button>{% endfor %}</div></div>
               {% if not o.interno and not o.aceito_em %}<small class="tj-mini" style="color:#b45309; text-transform:none; letter-spacing:0">O cliente ainda não aceitou pelo link. Dá para cobrar mesmo assim, se o aceite veio por outro caminho.</small>{% endif %}
-              <button type="submit" class="tj-acao prim" style="margin-top:8px"><i class="fas fa-barcode"></i><span><b>Mandar para a cobrança</b><small>vai para Financeiro › Lançamentos aprovar</small></span></button>
+              <button type="submit" class="tj-acao prim" style="margin-top:8px"><i class="fas fa-barcode"></i><span><b>{{ 'Mandar a entrada para a cobrança' if o.entrada_valor else 'Mandar para a cobrança' }}</b><small>vai para Financeiro › Lançamentos aprovar{% if o.entrada_valor %} · o orçamento fica "em andamento"{% endif %}</small></span></button>
             </form>
           </div>
+        {% elif o.status == 'ANDAMENTO' %}{# entrada cobrada; o restante sai em partes (01/12/2026) #}
+          <div class="tj-aviso" style="background:#fdf2f8; border:1px solid #fbcfe8; color:#9d174d; margin:0 0 10px"><i class="fas fa-hand-holding-dollar"></i> <b>Serviço em andamento.</b> Já cobrado {{ cobrado | float | format_currency }} de {{ o.total | float | format_currency }}; <b>falta receber {{ a_receber | float | format_currency }}</b>. Cobre as partes conforme o serviço for sendo liberado.</div>
+          {% set aguardando = lancs | selectattr('status', 'equalto', 'LANCADO') | list %}
+          {% if aguardando %}<div class="tj-aviso" style="margin:0 0 10px"><i class="fas fa-hourglass-half"></i> {% for l in aguardando %}{{ (l.descricao or 'Parte').split(':')[0] }} ({{ l.valor_total | float | format_currency }}){{ ', ' if not loop.last }}{% endfor %}: aguardando aprovação em Financeiro › Lançamentos.</div>{% endif %}
+          {% if recobrar %}{% if aprovador %}{% for l in recobrar %}<form method="POST" action="{{ url_for('financeiro.lancamento_cobrar', lid=l.id) }}"><button type="submit" class="tj-acao prim"><i class="fas fa-barcode"></i><span><b>Cobrar de novo: {{ (l.descricao or 'Parte').split(':')[0] }}</b><small>o boleto foi cancelado; emite a cobrança do lançamento nº {{ l.id }} de novo</small></span></button></form>{% endfor %}
+          {% else %}<div class="tj-aviso" style="background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; margin:0 0 8px"><i class="fas fa-triangle-exclamation"></i> Boleto cancelado ({% for l in recobrar %}{{ (l.descricao or 'Parte').split(':')[0] }}{{ ', ' if not loop.last }}{% endfor %}): quem aprova cobra de novo em Financeiro › Lançamentos › Cobrados.</div>{% endif %}{% endif %}
+          {% if a_receber > 0 and (dono or aprovador) %}
+          <div class="tj-acao-bl" data-foco="cobrar">
+            <div class="tj-acao-t"><i class="fas fa-coins"></i> Cobrar uma parte <small>do que falta: {{ a_receber | float | format_currency }}</small></div>
+            <form method="POST" action="{{ url_for('comercial.orcamento_cobrar', oid=o.id) }}" class="tj-cobrar" id="ocCobrarForm">
+              {% set falta_txt = (a_receber | float | format_currency) | replace('R$ ', '') %}{% set meio_txt = ((a_receber | float) / 2) | format_currency | replace('R$ ', '') %}
+              <input type="hidden" name="como" id="ocCbComo" value="{{ o.como if o.como in ('BOLETO_NOTA', 'BOLETO') else ('BOLETO_NOTA' if n_nota else 'BOLETO') }}"><input type="hidden" name="vencimento" id="ocCbVenc" value="">
+              <small class="tj-mini">valor desta parte</small>
+              <div class="ns-money fixo" style="height:44px"><span>R$</span><input class="ns-in dinheiro" name="valor" id="ocCbValor" value="{{ falta_txt }}" placeholder="0,00" inputmode="decimal"></div>
+              <div class="oc-chips" id="ocCbValores" style="margin-top:6px"><button type="button" data-v="{{ falta_txt }}" class="on">tudo que falta <small>R$ {{ falta_txt }}</small></button><button type="button" data-v="{{ meio_txt }}">metade <small>R$ {{ meio_txt }}</small></button></div>
+              <small class="tj-mini">como cobrar</small>
+              <div class="ns-seg" id="ocCbSeg"><button type="button" data-v="BOLETO_NOTA"{{ ' disabled title="nenhum item entra na nota"' if not n_nota }}>Boleto + nota</button><button type="button" data-v="BOLETO">Só boleto</button></div>
+              <div id="ocCbVencBox"><small class="tj-mini">vence em</small>
+                <div class="oc-chips" id="ocCbDatas">{% for iso, rot, dm, on in datas_venc %}<button type="button" data-v="{{ iso }}"{{ ' class=on' if on }}>{{ rot }} <small>{{ dm }}</small></button>{% endfor %}</div></div>
+              <button type="submit" class="tj-acao prim" style="margin-top:8px"><i class="fas fa-barcode"></i><span><b>Mandar esta parte para a cobrança</b><small>vai para Financeiro › Lançamentos aprovar · cobrado o total, o orçamento conclui</small></span></button>
+            </form>
+          </div>
+          {% elif a_receber <= 0 %}<div class="tj-aviso" style="margin:0 0 10px"><i class="fas fa-flag-checkered"></i> O total já foi mandado para a cobrança. Aprovada a última parte, o orçamento fica concluído.</div>{% endif %}
+          {% if texto_fin %}<div class="tj-acao-bl"><div class="tj-acao-t"><i class="fab fa-whatsapp"></i> Avisar o Financeiro <small>texto pronto</small></div>
+            <button type="button" class="tj-acao prim" style="margin:0" data-texto="{{ texto_fin }}" onclick="if (window.qcxCopiar) qcxCopiar.copiar(this.dataset.texto)"><i class="fab fa-whatsapp"></i><span><b>Copiar aviso para o Financeiro</b><small>cola no WhatsApp de quem aprova: diz a parte, o valor e o link do lançamento</small></span></button></div>{% endif %}
         {% elif o.status == 'COBRANCA' and sem_cobranca %}
           <div class="tj-aviso" style="background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; margin:0 0 10px"><i class="fas fa-triangle-exclamation"></i> <b>A cobrança foi cancelada</b> (boleto cancelado). O serviço continua feito{% if o.aceito_em %} e aceito{% endif %}; só a cobrança precisa sair de novo. Escolha abaixo o que fazer.</div>
           {% if aprovador %}{% for l in lancs %}<form method="POST" action="{{ url_for('financeiro.lancamento_cobrar', lid=l.id) }}"><button type="submit" class="tj-acao prim"><i class="fas fa-barcode"></i><span><b>Cobrar de novo{% if lancs | length > 1 %}: {{ l.nome_razao_social }}{% endif %}</b><small>emite a cobrança do lançamento nº {{ l.id }} do mesmo jeito</small></span></button></form>{% endfor %}
@@ -153,12 +183,12 @@
           {% if texto_fin %}<div class="tj-acao-bl"><div class="tj-acao-t"><i class="fab fa-whatsapp"></i> Avisar o Financeiro <small>texto pronto</small></div>
             <button type="button" class="tj-acao prim" style="margin:0" data-texto="{{ texto_fin }}" onclick="if (window.qcxCopiar) qcxCopiar.copiar(this.dataset.texto)"><i class="fab fa-whatsapp"></i><span><b>Copiar aviso para o Financeiro</b><small>cola no WhatsApp de quem aprova: diz o que foi feito, o valor, o aceite e o link do lançamento</small></span></button></div>{% endif %}
         {% elif o.status == 'CONCLUIDO' %}
-          <div class="tj-aviso" style="background:#f5f3ff; border-color:#ddd6fe; color:#5b21b6"><i class="fas fa-flag-checkered"></i> Concluído: a cobrança foi aprovada no Financeiro. A comissão libera quando o cliente pagar.</div>
+          <div class="tj-aviso" style="background:#f5f3ff; border-color:#ddd6fe; color:#5b21b6"><i class="fas fa-flag-checkered"></i> Concluído: {% if o.entrada_valor %}entrada e todas as partes cobradas ({{ lancs | length }} cobranças, {{ cobrado | float | format_currency }}){% else %}a cobrança foi aprovada no Financeiro{% endif %}. A comissão libera quando o cliente pagar.</div>
         {% elif o.status == 'CANCELADO' %}
           <div class="tj-aviso"><i class="fas fa-ban"></i> Cancelado{% if o.cancelado_em %} em {{ o.cancelado_em.strftime('%d/%m/%Y') }}{% endif %}.</div>
         {% endif %}
         {% if o.status != 'CANCELADO' and (dono or aprovador) %}
-        {% if bloqueio and o.status in ('COBRANCA', 'CONCLUIDO') %}<div class="tj-aviso" style="margin-top:10px"><i class="fas fa-lock"></i> {{ bloqueio }}</div>
+        {% if bloqueio and o.status in ('COBRANCA', 'CONCLUIDO', 'ANDAMENTO') %}<div class="tj-aviso" style="margin-top:10px"><i class="fas fa-lock"></i> {{ bloqueio }}</div>
         {% else %}<button type="button" class="tj-acao" style="margin-top:10px" onclick="ocPergunta({ titulo: 'Cancelar o orçamento {{ o.numero }}?', texto: 'Ele sai do caminho e fica guardado como cancelado, com o motivo.{% if lanc and lanc.status in ('LANCADO', 'APROVADO') %} O lançamento nº {{ lanc.id }} em Financeiro › Lançamentos é cancelado junto.{% endif %} Dá para montar outro depois.', motivo: 'escreva o motivo (obrigatório)', exigeMotivo: true, opcoes: ['Cliente desistiu', 'Serviço não será feito', 'Valores errados: vou montar outro', 'Orçamento duplicado', 'Cliente não respondeu'], cor: 'pk-rubro', icone: 'fa-ban', ok: 'Cancelar o orçamento', okIcone: 'fa-ban', voltar: 'Deixar como está', onOk: function (m) { ocPost('{{ url_for('comercial.orcamento_cancelar', oid=o.id) }}', { motivo: m }); } })"><i class="fas fa-ban"></i><span><b>Cancelar orçamento</b><small>com o motivo · não apaga: fica no histórico</small></span></button>{% endif %}
         {% endif %}
       </section>
@@ -180,6 +210,7 @@
 .tj-env { display:flex; flex-direction:column; gap:6px; } .tj-dest { display:flex; gap:8px; align-items:flex-start; background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 9px; cursor:pointer; font-size:12.5px; }
 .tj-dest input { margin-top:3px; } .tj-dest span { display:flex; flex-direction:column; min-width:0; } .tj-dest small { color:#64748b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tj-env .ns-in { height:38px; } .tj-mini { display:block; font-size:11px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:.05em; margin:8px 0 5px; }
+.tj-cobrar .ns-money.fixo { border-color:#f9a8d4; } .tj-cobrar .ns-money.fixo > span { background:#fce7f3; color:#9d174d; border-color:#fbcfe8; } .tj-cobrar .ns-money.fixo > input.ns-in { color:#9d174d; font-size:19px; }
 .tj-cobrar .ns-seg button:disabled { opacity:.35; cursor:not-allowed; } .tj-cobrar .oc-chips button small { display:block; font-weight:600; font-size:10.5px; opacity:.8; }
 .tj-aviso { font-size:12.5px; line-height:1.45; }
 </style>

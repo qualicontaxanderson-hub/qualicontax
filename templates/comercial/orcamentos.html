@@ -16,7 +16,17 @@
 .oc-btn-novo .mais { width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg,#22c55e,#15803d); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
 .oc-btn-novo .tx { display:flex; flex-direction:column; line-height:1.15; } .oc-btn-novo .tx b { font-size:15px; font-weight:800; } .oc-btn-novo .tx small { font-size:11.5px; color:#64748b; font-weight:600; }
 .tx-a-perd { --cor:#475569; --cor-e:#1e293b; --fundo:#f5f7fa; } .tx-a-fut { --cor:#7c3aed; --cor-e:#5b21b6; --fundo:#f5f3ff; } .tx-a-tod { --cor:#0f3d2e; --cor-e:#0b2b20; --fundo:#eef6f1; }
-.tx-abas.oc-abas { grid-template-columns:repeat(6, minmax(0,1fr)); }
+/* em andamento · a receber (01/12/2026): rosa, cor que nenhuma outra situação usa — lembra que tem serviço andando e dinheiro a receber */
+.tx-a-rosa { --cor:#db2777; --cor-e:#9d174d; --fundo:#fdf2f8; } .tx-rosa { --cor:#db2777; --cor-e:#9d174d; --cor-f:#fdf2f8; --cor-b:#fbcfe8; }
+.tj-tl li.tj-rosa > i { border-color:#db2777; color:#db2777; background:#fdf2f8; }
+.oc-chip.ent { background:#fdf2f8; color:#9d174d; } .oc-chip.ent b { font-weight:800; }
+.oc-ent { margin-top:10px; border:1px solid #fbcfe8; background:#fdf2f8; border-radius:12px; padding:10px 12px; display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; } .oc-ent[hidden] { display:none; }
+.oc-ent label { display:block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#9d174d; margin-bottom:5px; }
+.oc-ent .ns-money { width:180px; height:42px; border-color:#f9a8d4; } .oc-ent .ns-money > span { background:#fce7f3; color:#9d174d; border-color:#fbcfe8; } .oc-ent .ns-money > input.ns-in { color:#9d174d; }
+.oc-ent input[type=date].ns-in { height:42px; width:170px; border-color:#f9a8d4; color:#9d174d; font-weight:700; }
+.oc-ent-r { flex:1 1 220px; font-size:12.5px; color:#9d174d; font-weight:600; line-height:1.4; padding-bottom:10px; } .oc-ent-r b { font-size:14px; }
+#ocParcs button.ent { border-color:#f9a8d4; color:#9d174d; background:#fdf2f8; } #ocParcs button.ent.on { background:#db2777; border-color:#db2777; color:#fff; }
+.tx-abas.oc-abas { grid-template-columns:repeat(7, minmax(0,1fr)); }
 .oc-faixa { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; } .oc-faixa .tx-busca { margin-left:auto; }
 .oc-grade { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:12px; margin-bottom:22px; }
 .oc-c { padding-bottom:12px; cursor:pointer; }
@@ -94,6 +104,7 @@
 <div class="ef-body">
   {% set abas = [('RASCUNHO', 'tx-a-perd', 'fa-pen-ruler', 'Rascunhos', 'ainda não pedidos'), ('APROVACAO', 'tx-a-atr', 'fa-stamp', 'Para aprovar', 'esperando o escritório'),
                  ('APROVADO', 'tx-a-rec', 'fa-circle-check', 'Aprovados', 'mandar ao cliente · fazer o serviço'), ('COBRANCA', 'tx-a-abe', 'fa-barcode', 'Em cobrança', 'aguardando aprovação no Financeiro'),
+                 ('ANDAMENTO', 'tx-a-rosa', 'fa-hand-holding-dollar', 'Em andamento', 'a receber · cobrar as partes'),
                  ('CONCLUIDO', 'tx-a-fut', 'fa-flag-checkered', 'Concluídos', 'cobrados'), ('', 'tx-a-tod', 'fa-layer-group', 'Todos', 'inclui reprovados e cancelados')] %}
   <div class="tx-abas oc-abas">
     {% for st, cls, ico, rot, sub in abas %}
@@ -139,6 +150,7 @@
         {% if o.interno %}<span class="oc-chip"><i class="fas fa-lock"></i> controle interno</span>{% elif o.aceito_em %}<span class="oc-chip" style="background:#dcfce7; color:#166534"><i class="fas fa-file-signature"></i> aceito {{ o.aceito_em.strftime('%d/%m') }}</span>{% elif o.enviado_em %}<span class="oc-chip" style="background:#eff6ff; color:#1d4ed8"><i class="fas fa-envelope"></i> enviado {{ o.enviado_em.strftime('%d/%m') }}</span>{% endif %}
         {% if o.solicitante_nome %}<span class="oc-chip" title="quem pediu, do lado do cliente"><i class="fas fa-user-tag"></i> {{ o.solicitante_nome.split(' ')[0] }}</span>{% endif %}
         {% if o.como %}<span class="oc-chip"><i class="fas {{ 'fa-file-invoice-dollar' if o.como == 'BOLETO_NOTA' else ('fa-barcode' if o.como == 'BOLETO' else 'fa-calendar-plus') }}"></i> {{ COMO[o.como] }}{% if o.parcelas and o.parcelas > 1 %} · {{ o.parcelas }}x{% endif %}</span>{% endif %}
+        {% if o.entrada_valor %}<span class="oc-chip ent" title="entrada + restante a combinar"><i class="fas fa-hand-holding-dollar"></i> {% if o.status == 'ANDAMENTO' %}a receber <b>{{ o.a_receber | float | format_currency }}</b>{% elif o.status == 'CONCLUIDO' %}entrada + partes cobradas{% else %}entrada {{ o.entrada_valor | float | format_currency }} · restante a combinar{% endif %}</span>{% endif %}
         <span class="oc-chip quem"><i class="fas fa-user"></i> {{ (o.criado_por_nome or '').split(' ')[0] }} · {{ o.criado_em.strftime('%d/%m') }}</span>
         {% if o.vencido %}<span class="oc-chip venc"><i class="fas fa-hourglass-end"></i> validade vencida</span>{% endif %}
       </div>
@@ -147,6 +159,7 @@
         {% if o.status in ('RASCUNHO', 'REPROVADO') %}<button type="button" class="prim" onclick="event.stopPropagation(); ocPost('{{ url_for('comercial.orcamento_pedir', oid=o.id) }}')"><i class="fas fa-paper-plane"></i> {{ 'Aprovar e seguir' if aprovador else 'Pedir aprovação' }}</button>
         {% elif o.status == 'APROVACAO' and aprovador %}<button type="button" class="prim" onclick="event.stopPropagation(); ocPost('{{ url_for('comercial.orcamento_aprovar', oid=o.id) }}')"><i class="fas fa-check"></i> Aprovar</button>
         {% elif o.status in ('APROVADO', 'ACEITO') %}<button type="button" class="prim" onclick="event.stopPropagation(); ocAbrir({{ o.id }}, {{ "'enviar'" if (o.status == 'APROVADO' and not o.interno and not o.enviado_em) else "'cobrar'" }})"><i class="fas {{ 'fa-envelope' if (o.status == 'APROVADO' and not o.interno and not o.enviado_em) else 'fa-barcode' }}"></i> {{ 'Mandar ao cliente' if (o.status == 'APROVADO' and not o.interno and not o.enviado_em) else 'Serviço feito: cobrar' }}</button>
+        {% elif o.status == 'ANDAMENTO' %}<button type="button" class="prim" onclick="event.stopPropagation(); ocAbrir({{ o.id }}, 'cobrar')"><i class="fas fa-coins"></i> Cobrar uma parte</button>
         {% elif o.status == 'COBRANCA' and o.lancamento_id %}<a href="{{ url_for('financeiro.lancamentos', aba='apr') }}#l{{ o.lancamento_id }}" onclick="event.stopPropagation()"><i class="fas fa-arrow-right"></i> Ver no Financeiro</a>{% endif %}
       </div>
     </div>
@@ -163,7 +176,7 @@
 <div class="pk-fundo" id="ocNovoFundo" hidden>
   <form class="ns" id="ocForm" method="POST" action="{{ url_for('comercial.orcamento_novo') }}" autocomplete="off">
     <input type="hidden" name="orcamento_id" id="ocId" value=""><input type="hidden" name="cliente_id" id="ocCli" value=""><input type="hidden" name="empresas_mais" id="ocMais" value="">{# ids dos campos escondidos NÃO podem ser iguais aos nomes das funções: no onclick, o nome resolve para o campo do form (ocComo virava o input) #}<input type="hidden" name="como" id="ocComoIn" value="BOLETO_NOTA">
-    <input type="hidden" name="parcelas" id="ocParc" value="1"><input type="hidden" name="comissao_tipo" id="ocCtIn" value="PADRAO"><input type="hidden" name="validade_dias" id="ocVal" value="15"><input type="hidden" name="acao" id="ocAcao" value="rascunho"><input type="hidden" name="interno" id="ocInterno" value="0"><input type="hidden" name="cobranca_modo" id="ocCobModo" value="UNICA"><input type="hidden" name="pagador_cliente_id" id="ocPagador" value="">
+    <input type="hidden" name="parcelas" id="ocParc" value="1"><input type="hidden" name="entrada" id="ocEntrada" value=""><input type="hidden" name="comissao_tipo" id="ocCtIn" value="PADRAO"><input type="hidden" name="validade_dias" id="ocVal" value="15"><input type="hidden" name="acao" id="ocAcao" value="rascunho"><input type="hidden" name="interno" id="ocInterno" value="0"><input type="hidden" name="cobranca_modo" id="ocCobModo" value="UNICA"><input type="hidden" name="pagador_cliente_id" id="ocPagador" value="">
     <header class="ns-cab"><span class="ns-logo"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="Qualicontax"></span>
       <div class="ns-tit"><b id="ocTit">Novo orçamento</b><span>escolha a empresa, os serviços e os valores · depois vai para aprovação</span></div>
       <div class="ns-prev"><small>total do orçamento</small><b id="ocPrevTot">R$ 0,00</b><span id="ocPrevSub">nenhum serviço ainda</span></div>
@@ -189,7 +202,13 @@
             <button type="button" class="ns-op on" data-v="BOLETO_NOTA" onclick="ocComo(this)"><i class="fas fa-file-invoice-dollar"></i><b>Boleto + nota fiscal</b><small>o que entra na nota vai na nota; taxas só no boleto</small></button>
             <button type="button" class="ns-op" data-v="BOLETO" onclick="ocComo(this)"><i class="fas fa-barcode"></i><b>Só boleto</b><small>sem nota fiscal</small></button>
             <button type="button" class="ns-op" data-v="MENSAL" onclick="ocComo(this)"><i class="fas fa-calendar-plus"></i><b>Na mensalidade</b><small>entra no boleto do mês, junto com os honorários</small></button></div>
-          <div class="ns-parc" style="margin-top:10px"><small>Parcelas</small><div class="oc-chips" id="ocParcs">{% for n in (1, 2, 3, 4, 5, 6, 10, 12) %}<button type="button" data-v="{{ n }}"{{ ' class=on' if n == 1 }} onclick="ocParcela(this)">{{ n }}x</button>{% endfor %}</div></div></section>
+          <div class="ns-parc" style="margin-top:10px"><small>Parcelas</small><div class="oc-chips" id="ocParcs">{% for n in (1, 2, 3, 4, 5, 6, 10, 12) %}<button type="button" data-v="{{ n }}"{{ ' class=on' if n == 1 }} onclick="ocParcela(this)">{{ n }}x</button>{% endfor %}<button type="button" data-v="E" class="ent" onclick="ocParcela(this)" title="o cliente paga uma parte agora e o resto em partes, conforme o serviço for liberado"><i class="fas fa-hand-holding-dollar"></i> Entrada + a combinar</button></div></div>
+          {# entrada + restante a combinar (01/12/2026 — Anderson: "a entrada é de 5000,00 e o restante à combinar... em 2, 3 ou mais vezes, como o serviço for sendo liberado") #}
+          <div class="oc-ent" id="ocEntBox" hidden>
+            <div><label>Entrada</label><div class="ns-money fixo"><span>R$</span><input class="ns-in dinheiro" name="entrada_valor" id="ocEntV" placeholder="0,00" oninput="ocResumo()"></div></div>
+            <div><label>Vence em</label><input type="date" class="ns-in" name="entrada_vencimento" id="ocEntD" min="2000-01-01" onchange="ocResumo()"></div>
+            <div class="oc-ent-r" id="ocEntResto">diga o valor da entrada; o restante fica a combinar</div>
+          </div></section>
         {# cobrança do grupo (26/11/2026 — Anderson): mais de uma empresa → um boleto para tudo (quem paga) ou um boleto por empresa #}
         <section class="ns-b" id="ocGrupoSec" hidden><div class="ns-h"><i class="fas fa-building-circle-check"></i> Cobrança do grupo <em>mais de uma empresa no orçamento: como sai a cobrança</em></div>
           <div class="ns-ops" id="ocGrupoOps" style="grid-template-columns:repeat(2, minmax(0,1fr))">
@@ -289,7 +308,10 @@
     setComo(como.value === 'BOLETO_NOTA' && seg.querySelector('[data-v=BOLETO_NOTA]').disabled ? 'BOLETO' : como.value);
     datas.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; venc.value = b.dataset.v; datas.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); });
     var on = datas.querySelector('button.on'); if (on) venc.value = on.dataset.v;
-    c.querySelector('#ocCobrarForm').addEventListener('submit', function (e) { if (como.value !== 'MENSAL' && !venc.value) e.preventDefault(); });
+    var val = c.querySelector('#ocCbValor'), vchips = c.querySelector('#ocCbValores');   // cobrar uma parte (01/12/2026)
+    if (vchips) { vchips.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; val.value = b.dataset.v; vchips.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); });
+      val.addEventListener('input', function () { vchips.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x.dataset.v === val.value); }); }); if (window.Dinheiro) Dinheiro.ligar(val.parentNode); }
+    c.querySelector('#ocCobrarForm').addEventListener('submit', function (e) { if (como.value !== 'MENSAL' && !venc.value) e.preventDefault(); if (val && !parseFloat(val.value.replace(/\./g, '').replace(',', '.'))) e.preventDefault(); });
   }
   // texto do WhatsApp copiado / WhatsApp aberto: avisa o servidor (conta como mandado ao cliente) e recarrega a janela
   window.ocWhats = function (id, bt) {
@@ -340,7 +362,8 @@
       $('ocId').value = dados.id; $('ocTit').textContent = 'Alterar orçamento'; $('ocCli').value = dados.cliente_id; ocEmpPinta(CLI.find(function (c) { return String(c.id) === String(dados.cliente_id); }));
       $('ocItens').innerHTML = ''; (dados.itens || []).forEach(function (i) { ocItemAdd(i); }); ocGrupoPinta();
       if (dados.como) ocComo(document.querySelector('#ocOps .ns-op[data-v=' + dados.como + ']'));
-      ocParcela(document.querySelector('#ocParcs [data-v="' + (dados.parcelas || 1) + '"]') || document.querySelector('#ocParcs [data-v="1"]'));
+      if (dados.entrada_valor) { $('ocEntV').value = Number(dados.entrada_valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); $('ocEntD').value = dados.entrada_vencimento || ''; ocParcela(document.querySelector('#ocParcs [data-v="E"]')); }
+      else ocParcela(document.querySelector('#ocParcs [data-v="' + (dados.parcelas || 1) + '"]') || document.querySelector('#ocParcs [data-v="1"]'));
       ocCt(document.querySelector('#ocSeg [data-v=' + (dados.comissao_tipo || 'PADRAO') + ']')); if (dados.comissao_valor) $('ocCv').value = String(dados.comissao_valor).replace('.', ',');
       $('ocTitulo').value = dados.titulo || ''; $('ocObs').value = dados.observacao || ''; $('ocNotaInt').value = dados.nota_interna || '';
       if (dados.validade) { var dias = Math.round((new Date(dados.validade + 'T00:00:00') - new Date(new Date().toDateString())) / 86400000); $('ocVal').value = dias > 0 ? dias : 0; document.querySelectorAll('#ocVals button').forEach(function (b) { b.classList.toggle('on', String(b.dataset.v) === String(dias)); }); }
@@ -486,7 +509,13 @@
     document.querySelectorAll('#ocItens .oc-it').forEach(ocGrupoPintaItem); ocResumo();
   };
   window.ocComo = function (b) { if (!b) return; $('ocComoIn').value = b.dataset.v; document.querySelectorAll('#ocOps .ns-op').forEach(function (x) { x.classList.toggle('on', x === b); }); ocResumo(); };
-  window.ocParcela = function (b) { if (!b) return; $('ocParc').value = b.dataset.v; document.querySelectorAll('#ocParcs button').forEach(function (x) { x.classList.toggle('on', x === b); }); ocResumo(); };
+  window.ocParcela = function (b) {
+    if (!b) return; var ent = b.dataset.v === 'E';           // entrada + a combinar (01/12/2026)
+    $('ocParc').value = ent ? '1' : b.dataset.v; $('ocEntrada').value = ent ? '1' : ''; $('ocEntBox').hidden = !ent;
+    document.querySelectorAll('#ocParcs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    if (ent) { if (!$('ocEntD').value) { var d = new Date(); $('ocEntD').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } if (window.Dinheiro) Dinheiro.ligar($('ocEntBox')); }
+    ocResumo();
+  };
   window.ocValidade = function (b) { if (!b) return; $('ocVal').value = b.dataset.v; document.querySelectorAll('#ocVals button').forEach(function (x) { x.classList.toggle('on', x === b); }); ocResumo(); };
   window.ocCt = function (b) {
     if (!b) return; var v = b.dataset.v; $('ocCtIn').value = v; document.querySelectorAll('#ocSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
@@ -504,6 +533,8 @@
       h += '<div class="oc-res-it"><span>' + esc((r.querySelector('[name=item_descricao]').value || s.nome)) + (q > 1 ? ' × ' + q : '') + (s.nota ? '' : ' <small style="color:#b45309">só boleto</small>') + '</span><b>' + brl(q * v) + '</b></div>';
     });
     var como = $('ocComoIn').value, parc = parseInt($('ocParc').value || '1', 10), ct = $('ocCtIn').value, cv = num($('ocCv').value);
+    var ent = $('ocEntrada').value === '1', entV = ent ? num($('ocEntV').value) : 0, entD = ent ? $('ocEntD').value : '', entDbr = entD ? entD.split('-').reverse().join('/') : '';
+    if (ent) $('ocEntResto').innerHTML = entV ? 'restante <b>' + brl(Math.max(tot - entV, 0)) + '</b> a combinar, cobrado em partes conforme o serviço for liberado' : 'diga o valor da entrada; o restante fica a combinar';
     var emps = ocEmpresasSel(), por = $('ocCobModo').value === 'POR_EMPRESA' && emps.length > 1, gh = '';
     if (emps.length > 1) {
       if (por) {
@@ -515,10 +546,12 @@
     $('ocRes').innerHTML = (cli ? '<div class="oc-res-it"><span><b>' + esc(cli.nome) + '</b></span><b style="font-weight:600; color:#64748b">' + (cli.av ? 'avulso' : 'nº ' + (cli.num || '—')) + '</b></div>' : '<div class="oc-res-it"><span style="color:#b45309">escolha a empresa</span><b></b></div>')
       + (h || '<div class="oc-res-it"><span style="color:#94a3b8">nenhum serviço com valor ainda</span><b></b></div>')
       + '<div class="oc-res-tot"><span>Total' + (parc > 1 ? ' <small style="color:#64748b">em ' + parc + 'x de ' + brl(tot / parc) + '</small>' : '') + '</span><b>' + brl(tot) + '</b></div>'
+      + (ent ? '<div class="oc-res-it" style="border:0"><span style="color:#9d174d">entrada' + (entDbr ? ' até ' + entDbr : '') + '</span><b style="color:#9d174d">' + brl(entV) + '</b></div><div class="oc-res-it" style="border:0"><span style="color:#64748b">restante a combinar</span><b style="color:#64748b">' + brl(Math.max(tot - entV, 0)) + '</b></div>' : '')
       + (como === 'BOLETO_NOTA' && nota !== tot && n ? '<div class="oc-res-it" style="border:0"><span>nota fiscal</span><b>' + brl(nota) + '</b></div><div class="oc-res-it" style="border:0"><span>boleto</span><b>' + brl(tot) + '</b></div>' : '')
       + gh + '<div class="oc-res-it" style="border:0"><span>comissão pedida</span><b style="color:#6d28d9">' + esc(rc) + '</b></div>';
-    $('ocPrevTot').textContent = brl(tot); $('ocPrevSub').textContent = n ? (n + ' serviço' + (n > 1 ? 's' : '') + ' · ' + { BOLETO_NOTA: 'boleto + nota', BOLETO: 'só boleto', MENSAL: 'na mensalidade' }[como] + (parc > 1 ? ' · ' + parc + 'x' : '')) : 'nenhum serviço ainda';
+    $('ocPrevTot').textContent = brl(tot); $('ocPrevSub').textContent = n ? (n + ' serviço' + (n > 1 ? 's' : '') + ' · ' + { BOLETO_NOTA: 'boleto + nota', BOLETO: 'só boleto', MENSAL: 'na mensalidade' }[como] + (parc > 1 ? ' · ' + parc + 'x' : '') + (ent ? ' · entrada ' + brl(entV) : '')) : 'nenhum serviço ainda';
     if (!cli) falta = 'Escolha a empresa.'; else if (!n && !falta) falta = 'Ponha ao menos um serviço com valor.'; else if ((ct === 'PCT' || ct === 'FIXO') && !cv) falta = falta || 'Diga quanto é a comissão pedida.';
+    if (!falta && ent) { if (!entV) falta = 'Entrada + a combinar: diga o valor da entrada.'; else if (entV >= tot) falta = 'A entrada precisa ser menor que o total.'; else if (!entD) falta = 'Diga quando a entrada vence.'; else if (como === 'MENSAL') falta = 'Entrada + a combinar é para boleto, não para a mensalidade.'; else if (por) falta = 'Entrada + a combinar só com um boleto para tudo.'; }
     if (!falta && $('ocInterno').value !== '1' && !$('ocSolEmail').value.trim()) falta = $('ocSol').classList.contains('red') ? 'Sem contato com e-mail: inclua o contato que pediu o serviço (botão "Adicionar contato").' : 'Toque no contato que pediu o serviço (ou marque "Só controle interno").';
     var abert = !!(cli && cli.pf && ocTemAbertura()); $('ocNovaSec').hidden = !abert;      // PF + Abertura de empresa → nome da empresa nova (25/11/2026)
     if (!falta && abert && !$('ocNova').value.trim()) falta = 'Abertura de empresa para pessoa física: diga o nome da empresa nova.';

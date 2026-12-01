@@ -44,6 +44,8 @@ def _kpis(o):
         k.append(('Validade', o['validade'].strftime('%d/%m/%Y')))
     if o.get('como'):
         k.append(('Pagamento', COMO[o['como']] + ((' · %dx' % o['parcelas']) if o.get('parcelas') and o['parcelas'] > 1 else '')))
+    if o.get('entrada_valor'):                       # entrada + restante a combinar (01/12/2026)
+        k.append(('Entrada', '%s até %s · restante a combinar' % (_brl(o['entrada_valor']), o['entrada_vencimento'].strftime('%d/%m/%Y') if o.get('entrada_vencimento') else 'data a combinar')))
     return k
 
 

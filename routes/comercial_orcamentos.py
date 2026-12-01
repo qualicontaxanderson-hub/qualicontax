@@ -97,6 +97,12 @@ def _comissao_padrao():
     return {'tipo': a['tipo'], 'valor': float(a['valor'])}
 
 
+def _linha_entrada(o):
+    """Entrada + restante a combinar (01/12/2026), para os textos de WhatsApp."""
+    return '💵 Entrada de R$ %s até %s · o restante (R$ %s) a combinar, cobrado conforme o serviço for liberado' % (
+        _brl(o['entrada_valor']), o['entrada_vencimento'].strftime('%d/%m/%Y') if o.get('entrada_vencimento') else 'a combinar', _brl(o['restante']))
+
+
 def _texto_whatsapp(o, itens, link):
     """O texto pronto para colar no WhatsApp, no molde da cobrança (Anderson: "quero poder mandar assim para o cliente")."""
     quem = (' ' + o['solicitante_nome'].split(' ')[0].title()) if o.get('solicitante_nome') else ''
@@ -105,6 +111,8 @@ def _texto_whatsapp(o, itens, link):
     for i in itens:
         linhas.append('📌 %s – R$ %s%s' % (i['descricao'], _brl(i['valor_total']), '' if i['emite_nota'] else ' (taxa repassada)'))
     linhas.append('💰 *Total: R$ %s*%s' % (_brl(o['total']), (' · em %dx' % o['parcelas']) if o.get('parcelas') and o['parcelas'] > 1 else ''))
+    if o.get('entrada_valor'):
+        linhas.append(_linha_entrada(o))
     if o.get('por_empresa'):
         linhas.append('🧾 Um boleto por empresa')
     elif o.get('pagador_outro'):
@@ -129,7 +137,11 @@ def _texto_financeiro(o, itens, lancs):
               '🏢 *%s*' % _nome_cli(o), '📄 Orçamento *%s*%s' % (o['numero'], (' — ' + o['titulo']) if o.get('titulo') else '')]
     for i in itens:
         linhas.append('📌 %s%s – R$ %s' % ((i['empresa_nome'] + ' · ') if i.get('empresa_nome') else '', i['descricao'], _brl(i['valor_total'])))
-    linhas.append('💰 *Total: R$ %s*' % _brl(o['total']))
+    if o.get('entrada_valor'):                       # entrada e partes (01/12/2026): o que se aprova agora é só esta parte
+        linhas.append('💰 Total do orçamento: R$ %s' % _brl(o['total']))
+        linhas.append('💵 *Esta cobrança: R$ %s* (%s)' % (_brl(lanc['valor_total']), (lanc.get('descricao') or 'parte').split(':')[0].lower()))
+    else:
+        linhas.append('💰 *Total: R$ %s*' % _brl(o['total']))
     if o.get('por_empresa'):
         linhas.append('🧾 Um boleto por empresa (%d)' % len(varios))
     elif o.get('pagador_outro'):
@@ -238,13 +250,16 @@ def orcamentos():
     quem = None if apr else current_user.id            # quem não aprova vê só os seus
     lista = Orcamento.listar(EMP, criado_por=quem)
     hoje = date.today()
+    cob = Orcamento.cobrado([o['id'] for o in lista if o.get('entrada_valor')])    # entrada + partes (01/12/2026): quanto falta receber
     for o in lista:
         o['rot'], o['cls'], o['ico'] = STATUS.get(o['status'], (o['status'], 'tx-perd', 'fa-circle'))
         o['vencido'] = Orcamento.vencido(o)
+        o['cobrado'] = cob[o['id']][0] if o['id'] in cob else Decimal('0')
+        o['a_receber'] = (Decimal(str(o['total'] or 0)) - o['cobrado']).quantize(Decimal('0.01')) if o.get('entrada_valor') else None
     cont = {k: [0, 0.0] for k in STATUS}
     for o in lista:
         k = 'APROVADO' if o['status'] == 'ACEITO' else o['status']        # aceito pelo cliente conta como aprovado na aba
-        cont[k][0] += 1; cont[k][1] += float(o['total'] or 0)
+        cont[k][0] += 1; cont[k][1] += float(o['a_receber'] if (k == 'ANDAMENTO' and o['a_receber'] is not None) else (o['total'] or 0))
     pessoas = {}
     for o in lista:
         pessoas.setdefault(o['criado_por'], o['criado_por_nome'] or ('#%s' % o['criado_por']))
@@ -268,8 +283,11 @@ def orcamento_janela(oid):
     o['rot'], o['cls'], o['ico'] = STATUS.get(o['status'], (o['status'], 'tx-perd', 'fa-circle'))
     itens = Orcamento.itens(oid)
     eventos = Orcamento.eventos(oid)
-    lancs = _lancamentos_do(o)                       # um, ou um por empresa (26/11/2026)
+    lancs = _lancamentos_do(o)                       # um, ou um por empresa (26/11/2026); entrada e partes (01/12/2026)
     lanc = lancs[0] if lancs else None
+    cobrado = sum((Decimal(str(l['valor_total'])) for l in lancs), Decimal('0'))
+    a_receber = (Decimal(str(o['total'])) - cobrado).quantize(Decimal('0.01')) if o.get('entrada_valor') else None
+    recobrar = [l for l in lancs if l['status'] == 'APROVADO' and not l.get('titulo_id')] if o['status'] == 'ANDAMENTO' else []
     from utils.cobranca_email import destinatarios_cobranca
     try:
         dest = destinatarios_cobranca(o['cliente_id'])
@@ -278,9 +296,13 @@ def orcamento_janela(oid):
     from datetime import timedelta
     hoje = date.today()
     datas_venc = [((hoje + timedelta(days=d)).isoformat(), 'em %d dias' % d, (hoje + timedelta(days=d)).strftime('%d/%m'), d == 7) for d in (3, 7, 10, 15, 30)]
+    if o.get('entrada_valor') and o['status'] in ('APROVADO', 'ACEITO') and o.get('entrada_vencimento'):   # a data combinada da entrada vem marcada
+        ev = o['entrada_vencimento'] if o['entrada_vencimento'] >= hoje else hoje + timedelta(days=3)
+        datas_venc = [(ev.isoformat(), 'combinado', ev.strftime('%d/%m'), True)] + [(i, r, dm, False) for i, r, dm, _ in datas_venc if i != ev.isoformat()]
     link = url_for('proposta.ver', token=o['token'], _external=True) if not o.get('interno') else None
     texto_wa = _texto_whatsapp(o, itens, link) if link else None
-    texto_fin = _texto_financeiro(o, itens, lancs) if (o['status'] == 'COBRANCA' and lancs and any(l['status'] == 'LANCADO' for l in lancs)) else None
+    aguardando = [l for l in lancs if l['status'] == 'LANCADO']
+    texto_fin = _texto_financeiro(o, itens, aguardando) if (o['status'] in ('COBRANCA', 'ANDAMENTO') and aguardando) else None
     aprov_wa = None
     if o['status'] == 'APROVACAO':                   # WhatsApp para cobrar a aprovação (26/11/2026); _wa_link é o deste arquivo (01/12/2026:
         t = _texto_aprovacao(o, itens)               # o import local de financeiro_contratos tornava o nome local e estourava fora do APROVACAO)
@@ -292,6 +314,7 @@ def orcamento_janela(oid):
     _, bloqueio = _lancamento_vivo(o)
     editavel = _pode_alterar(o) and not bloqueio
     return render_template('comercial/_orcamento_janela.html', lancs=lancs, aprov_wa=aprov_wa, texto_fin=texto_fin, sem_cobranca=sem_cobranca, bloqueio=bloqueio, editavel=editavel, o=o, itens=itens, eventos=eventos, lanc=lanc, dest=dest, hoje=hoje, datas_venc=datas_venc, link=link,
+                           cobrado=cobrado, a_receber=a_receber, recobrar=recobrar,
                            texto_wa=texto_wa, wa_link=_wa_link(o.get('solicitante_fone'), texto_wa) if texto_wa else None,
                            aprovador=_aprovador(), dono=o['criado_por'] == current_user.id, STATUS=STATUS, COMO=COMO, COMISSAO=COMISSAO,
                            vencido=Orcamento.vencido(o), n_nota=sum(1 for i in itens if i['emite_nota']),
@@ -319,6 +342,8 @@ def _lancamento_vivo(o):
     if not ls:
         return [], None
     saiu = [l for l in ls if l['status'] == 'FATURADO' or l.get('titulo_id')]
+    if o['status'] == 'ANDAMENTO':                   # entrada e partes (01/12/2026): o que já saiu fica; cancela-se só o que ainda espera aprovação
+        return [l for l in ls if l not in saiu], None
     if saiu:
         return ls, 'A cobrança deste orçamento já saiu (lançamento nº %s). Cancele o boleto em Cobranças primeiro; o orçamento volta para "Em cobrança" e aí dá para alterar ou cancelar.' % ', '.join(str(l['id']) for l in saiu)
     return ls, None
@@ -343,6 +368,7 @@ def orcamento_dados(oid):
     if not o or not _dono_ou_aprovador(o):
         abort(404)
     return jsonify({'id': o['id'], 'cliente_id': o['cliente_id'], 'titulo': o['titulo'] or '', 'como': o['como'] or '', 'parcelas': o['parcelas'] or 1,
+                    'entrada_valor': float(o['entrada_valor'] or 0), 'entrada_vencimento': o['entrada_vencimento'].isoformat() if o.get('entrada_vencimento') else '',
                     'comissao_tipo': o['comissao_tipo'] or 'PADRAO', 'comissao_valor': float(o['comissao_valor'] or 0),
                     'validade': o['validade'].isoformat() if o['validade'] else '', 'observacao': o['observacao'] or '', 'nota_interna': o['nota_interna'] or '',
                     'solicitante_nome': o.get('solicitante_nome') or '', 'solicitante_email': o.get('solicitante_email') or '', 'solicitante_fone': o.get('solicitante_fone') or '', 'interno': int(o.get('interno') or 0),
@@ -602,14 +628,39 @@ def orcamento_cobrar(oid):
     f = request.form
     if not o or not _dono_ou_aprovador(o):
         abort(404)
-    if o['status'] not in ('APROVADO', 'ACEITO'):
+    if o['status'] not in ('APROVADO', 'ACEITO', 'ANDAMENTO'):
         flash('Só orçamento aprovado vai para a cobrança.', 'info')
         return _volta(oid)
+    # entrada + restante a combinar (01/12/2026 — Anderson: "a entrada é de 5000,00 e o restante à combinar... em 2, 3 ou mais
+    # vezes, como o serviço for sendo liberado"): aprovado → cobra a entrada; em andamento → cobra uma parte do que falta
+    parte = None
+    if o.get('entrada_valor'):
+        from models.orcamento import _d
+        cobrado = sum((Decimal(str(l['valor_total'])) for l in _lancamentos_do(o)), Decimal('0'))
+        a_receber = (Decimal(str(o['total'])) - cobrado).quantize(Decimal('0.01'))
+        if o['status'] == 'ANDAMENTO':
+            try:
+                pv = _d(f.get('valor'))
+            except ValueError:
+                pv = None
+            if not pv or pv <= 0:
+                flash('Diga o valor desta parte.', 'danger')
+                return _volta(oid)
+            if pv > a_receber:
+                flash('Esta parte (R$ %s) passa do que falta receber (R$ %s).' % (_brl(pv), _brl(a_receber)), 'danger')
+                return _volta(oid)
+            parte = ('Restante' if pv == a_receber else 'Parte %d' % (len(_lancamentos_do(o)) + 1), pv, a_receber - pv)
+        else:
+            parte = ('Entrada', Decimal(str(o['entrada_valor'])), a_receber - Decimal(str(o['entrada_valor'])))
+    elif o['status'] == 'ANDAMENTO':
+        abort(404)
     itens = Orcamento.itens(oid)
     como = f.get('como') if f.get('como') in COMO else (o['como'] or 'BOLETO_NOTA')
     tem_nota = any(i['emite_nota'] for i in itens)
     if como == 'BOLETO_NOTA' and not tem_nota:
         como = 'BOLETO'
+    if parte and como == 'MENSAL':
+        como = 'BOLETO_NOTA' if tem_nota else 'BOLETO'
     destino = 'MENSAL' if como == 'MENSAL' else 'AVULSO'
     venc = None
     if destino == 'AVULSO':
@@ -631,6 +682,8 @@ def orcamento_cobrar(oid):
             grupos.append((o['cliente_id'], o['cliente_nome'], soltos, None))
     else:
         grupos = [(o['cliente_id'], o['cliente_nome'], itens, o['pagador_id'] if o.get('pagador_outro') else None)]
+    if parte:                                        # entrada/parte é sempre uma cobrança só, do valor da parte
+        grupos = [(o['cliente_id'], o['cliente_nome'], itens, o['pagador_id'] if o.get('pagador_outro') else None)]
     if destino == 'MENSAL':
         from routes.financeiro_lancamentos import _contrato_ativo
         sem = [nome for cid, nome, _, _ in grupos if not _contrato_ativo(cid)]
@@ -642,8 +695,8 @@ def orcamento_cobrar(oid):
     try:
         for cid, nome, its, pagador in grupos:
             principal = next((i for i in its if i['emite_nota']), its[0])
-            sub = sum((Decimal(str(i['valor_total'])) for i in its), Decimal('0'))
-            descricao = ' + '.join(i['descricao'] for i in its)[:200]
+            sub = parte[1] if parte else sum((Decimal(str(i['valor_total'])) for i in its), Decimal('0'))
+            descricao = (((parte[0] + ': ') if parte else '') + ' + '.join(i['descricao'] for i in its))[:200]
             lid = FinLancamento.criar(EMP, cid, principal['servico_id'], descricao, 1, sub, destino, o['criado_por'],
                                       vencimento=venc, observacao=('Orçamento %s' % o['numero']) + ((' · ' + (o['nota_interna'] or ''))[:300] if o['nota_interna'] else ''),
                                       com_nota=None if destino == 'MENSAL' else (como == 'BOLETO_NOTA' and any(i['emite_nota'] for i in its)),
@@ -657,13 +710,27 @@ def orcamento_cobrar(oid):
         flash(str(e), 'danger')
         return _volta(oid)
     nums = ', '.join('nº %s' % l for l in lids)
-    Orcamento.mudar(oid, 'COBRANCA', current_user, 'cobranca', 'Serviço feito: mandado para a cobrança por %s (%s%s%s). Aguardando aprovação em Financeiro › Lançamentos.'
-                    % (current_user.nome, COMO[como], (' · vence %s' % venc.strftime('%d/%m/%Y')) if venc else '',
-                       (' · um lançamento por empresa: %s' % nums) if len(lids) > 1 else ((' · boleto em nome de %s' % o['pagador_nome']) if o.get('pagador_outro') else '')),
-                    feito_em='NOW()', lancamento_id=lids[0], como=como)
+    if parte:
+        campos = {'lancamento_id': lids[0], 'como': como}
+        if parte[0] == 'Restante':
+            campos['feito_em'] = 'NOW()'
+        Orcamento.mudar(oid, 'ANDAMENTO', current_user, 'parte', '%s de R$ %s mandada para a cobrança por %s (%s · vence %s%s). Aguardando aprovação em Financeiro › Lançamentos%s.'
+                        % (parte[0], _brl(parte[1]), current_user.nome, COMO[como], venc.strftime('%d/%m/%Y'),
+                           (' · boleto em nome de %s' % o['pagador_nome']) if o.get('pagador_outro') else '',
+                           (' · falta receber R$ %s' % _brl(parte[2])) if parte[2] > 0 else ' · com esta, o total fica cobrado'), **campos)
+    else:
+        Orcamento.mudar(oid, 'COBRANCA', current_user, 'cobranca', 'Serviço feito: mandado para a cobrança por %s (%s%s%s). Aguardando aprovação em Financeiro › Lançamentos.'
+                        % (current_user.nome, COMO[como], (' · vence %s' % venc.strftime('%d/%m/%Y')) if venc else '',
+                           (' · um lançamento por empresa: %s' % nums) if len(lids) > 1 else ((' · boleto em nome de %s' % o['pagador_nome']) if o.get('pagador_outro') else '')),
+                        feito_em='NOW()', lancamento_id=lids[0], como=como)
     registrar('escrita.orcamento_para_cobranca', 'comercial', tabela='com_orcamentos', registro_id=oid,
-              depois={'lancamento_id': lids[0], 'lancamentos': lids, 'como': como, 'total': str(total), 'cobranca': o.get('cobranca_modo'), 'pagador': o.get('pagador_id')})
-    flash('Orçamento %s mandado para a cobrança: lançamento%s %s aguardando aprovação em Financeiro › Lançamentos.' % (o['numero'], 's' if len(lids) > 1 else '', nums), 'success')
+              depois={'lancamento_id': lids[0], 'lancamentos': lids, 'como': como, 'total': str(total), 'cobranca': o.get('cobranca_modo'), 'pagador': o.get('pagador_id'),
+                      'parte': parte[0] if parte else None})
+    if parte:
+        flash('%s de R$ %s do orçamento %s mandada para a cobrança: lançamento %s aguardando aprovação em Financeiro › Lançamentos.%s'
+              % (parte[0], _brl(parte[1]), o['numero'], nums, (' Falta receber R$ %s.' % _brl(parte[2])) if parte[2] > 0 else ''), 'success')
+    else:
+        flash('Orçamento %s mandado para a cobrança: lançamento%s %s aguardando aprovação em Financeiro › Lançamentos.' % (o['numero'], 's' if len(lids) > 1 else '', nums), 'success')
     return _volta(oid)
 
 
@@ -711,6 +778,8 @@ def _texto_aprovacao(o, itens):
     for i in itens:
         linhas.append('📌 %s – R$ %s' % (i['descricao'], _brl(i['valor_total'])))
     linhas.append('💰 *Total: R$ %s*%s' % (_brl(o['total']), (' · em %dx' % o['parcelas']) if o.get('parcelas') and o['parcelas'] > 1 else ''))
+    if o.get('entrada_valor'):
+        linhas.append(_linha_entrada(o))
     if o.get('como'):
         linhas.append('💳 %s' % COMO.get(o['como'], o['como']))
     if o.get('solicitante_nome'):

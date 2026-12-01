@@ -1046,6 +1046,8 @@ def _itens_do_lancamento(l, dona=''):
     if l.get('orcamento_id'):
         its = execute_query('SELECT servico_id, descricao, valor_total, emite_nota FROM com_orcamento_itens WHERE orcamento_id = %s ORDER BY ordem, id',
                             (l['orcamento_id'],), fetch=True) or []
+        if its and sum((Decimal(str(i['valor_total'])) for i in its), Decimal('0')) != Decimal(str(l['valor_total'])):
+            its = []                               # entrada ou parte do orçamento (01/12/2026): a cobrança é do valor do lançamento, não de todos os itens
         if its:
             nota_ok = bool(l['com_nota']) if l.get('com_nota') is not None else True
             return [{'servico_id': i['servico_id'], 'nome': i['descricao'] + dona, 'valor': Decimal(str(i['valor_total'])),
@@ -1054,12 +1056,40 @@ def _itens_do_lancamento(l, dona=''):
              'emite_nota': _sai_na_nota(l), 'origem': 'honorarios'}]
 
 
+def _orcamento_parte_apos(o, l, o_que, motivo, ok):
+    """Orçamento com entrada + restante a combinar (01/12/2026): cada parte aprovada é um passo da linha do tempo; o orçamento
+    só conclui quando o total foi cobrado e nenhuma parte espera aprovação. Entrada reprovada sem nada cobrado volta a "aprovado"."""
+    from models.orcamento import Orcamento, _brl as brl
+    rot = ((l.get('descricao') or '').split(':')[0] or 'Parte').strip()
+    v = execute_query("""SELECT COALESCE(SUM(valor_total), 0) v, COALESCE(SUM(status = 'LANCADO'), 0) ag FROM fin_lancamentos
+                          WHERE orcamento_id = %s AND status NOT IN ('CANCELADO', 'REPROVADO')""", (o['id'],), fetch=True, fetch_one=True) or {}
+    cobrado = Decimal(str(v.get('v') or 0)); falta = (Decimal(str(o['total'])) - cobrado).quantize(Decimal('0.01'))
+    if o_que == 'reprovado':
+        if cobrado <= 0:
+            Orcamento.mudar(o['id'], 'APROVADO', current_user, 'reprovado', '%s reprovada por %s em Lançamentos%s. O orçamento volta para "aprovado": acerte e cobre a entrada de novo.'
+                            % (rot, current_user.nome, (': ' + motivo) if motivo else ''), lancamento_id=None, feito_em=None)
+        else:
+            Orcamento.evento(o['id'], 'reprovado', '%s de R$ %s reprovada por %s em Lançamentos%s. Falta receber R$ %s.'
+                             % (rot, brl(l['valor_total']), current_user.nome, (': ' + motivo) if motivo else '', brl(falta)), current_user)
+        return
+    txt = '%s de R$ %s: cobrança %s por %s em Financeiro › Lançamentos%s' % (
+        rot, brl(l['valor_total']), 'aprovada' if o_que == 'aprovado' else 'emitida de novo', current_user.nome,
+        '' if ok is None else (' · nota e boleto emitidos' if ok else ' · a cobrança não saiu, veja em Lançamentos'))
+    if falta <= 0 and not int(v.get('ag') or 0):
+        Orcamento.mudar(o['id'], 'CONCLUIDO', current_user, 'concluido', txt + ' · todas as partes cobradas: orçamento concluído', feito_em='NOW()')
+    else:
+        Orcamento.evento(o['id'], 'parte', txt + ' · falta receber R$ %s' % brl(falta), current_user)
+
+
 def _orcamento_apos(l, o_que, motivo=None, ok=None):
     """O orçamento que gerou o lançamento acompanha a aprovação/reprovação da cobrança (21/11/2026)."""
     if not l.get('orcamento_id'):
         return
     try:
         from models.orcamento import Orcamento
+        o = Orcamento.get(l['orcamento_id'])
+        if o and o.get('entrada_valor'):
+            return _orcamento_parte_apos(o, l, o_que, motivo, ok)
         if o_que == 'aprovado':
             Orcamento.mudar(l['orcamento_id'], 'CONCLUIDO', current_user, 'concluido',
                             'Cobrança aprovada por %s em Financeiro › Lançamentos%s' % (current_user.nome, '' if ok is None else (' · nota e boleto emitidos' if ok else ' · a cobrança não saiu, veja em Lançamentos')))
