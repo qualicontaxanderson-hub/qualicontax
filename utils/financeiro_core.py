@@ -133,6 +133,24 @@ def registrar_baixa(titulo_id, valor, data_baixa, origem, referencia=None,
             'status': status, 'valor_baixado': valor_baixado}
 
 
+def saldo_a_receber(titulo_id):
+    """O que ainda falta receber do título: valor − baixas − DESCONTOS (02/12/2026).
+
+    valor_baixado é só o dinheiro que entrou; o desconto também abate o que falta (recalcular_status já liquida por
+    ele). As rotinas dos boletos (Efí, Cora, Bradesco) faziam valor − valor_baixado: no Art Auto Posto o cliente
+    pagou R$ 1.337,59 por Pix com R$ 40 de desconto (título liquidado) e, quando o boleto foi marcado como pago no
+    app da Efí, nasceu uma baixa de R$ 40 que nunca entrou. Anderson: "O que seria esses 40,00, entrou esse valor?"
+    Título negativo (estorno) devolve o saldo com o sinal dele; cancelado ou inexistente devolve 0."""
+    t = execute_query('SELECT status, valor FROM fin_titulos WHERE id = %s', (titulo_id,), fetch=True, fetch_one=True)
+    if not t or t['status'] == 'cancelado':
+        return Decimal('0')
+    soma = execute_query(
+        'SELECT COALESCE(SUM(valor), 0) AS v, COALESCE(SUM(desconto), 0) AS d '
+        '  FROM fin_titulo_baixas WHERE titulo_id = %s',
+        (titulo_id,), fetch=True, fetch_one=True)
+    return _dec(t['valor']) - _dec(soma['v']) - _dec(soma['d'])
+
+
 def recalcular_status(titulo_id):
     """ÚNICO escritor de fin_titulos.status e valor_baixado.
 

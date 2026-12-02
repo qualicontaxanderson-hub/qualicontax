@@ -162,11 +162,11 @@ def _linha_do_extrato(b, valor, de, ate):
 
 
 def _baixa_paga(b, valor_pago, pago_em):
-    from utils.financeiro_core import registrar_baixa, BaixaInvalida
+    from utils.financeiro_core import registrar_baixa, BaixaInvalida, saldo_a_receber
     t = _q('SELECT id, status, valor, valor_baixado FROM fin_titulos WHERE id = %s', (b['titulo_id'],), one=True)
     if not t or t['status'] == 'cancelado':
         return None
-    saldo = Decimal(str(t['valor'])) - Decimal(str(t['valor_baixado'] or 0))
+    saldo = saldo_a_receber(t['id'])        # 02/12/2026: abate também o desconto (Art Auto Posto, baixa de R$ 40 sem dinheiro)
     ref = f"{REF}{b['charge_id']}"
     ja = _q('SELECT id, lancamento_id FROM fin_titulo_baixas WHERE titulo_id = %s AND referencia = %s', (t['id'], ref), one=True)
     if not ja:

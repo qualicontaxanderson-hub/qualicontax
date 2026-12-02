@@ -1,0 +1,93 @@
+{# ── "Desfazer este recebimento" — 02/12/2026 ──────────────────────────────────────────────────────────────────
+   Antes o botão Desfazer (de 25/11) pedia o motivo por prompt() do navegador, e o texto do prompt tinha quebra de
+   linha dentro da string: o JavaScript nem rodava, o formulário ia vazio e o servidor devolvia "Diga o motivo".
+   Anderson (Art Auto Posto, baixa de R$ 40 sem dinheiro): "não desfaz". Agora é uma caixa no molde da janela:
+   mostra o recebimento (valor, data, como foi pago), explica o que acontece e pede o motivo (5 letras no mínimo).
+   Incluída em titulos_receber.html e lancamentos.html (as telas que abrem a janela da cobrança). #}
+<style>
+.tbd { position:fixed; inset:0; z-index:1200; display:flex; align-items:center; justify-content:center; padding:16px; }
+.tbd[hidden] { display:none; }
+.tbd-fundo { position:absolute; inset:0; background:rgba(15,23,42,.55); backdrop-filter:blur(2px); }
+.tbd-caixa { position:relative; width:min(560px, 100%); max-height:92vh; display:flex; flex-direction:column; background:#fff; border-radius:20px; box-shadow:0 30px 80px rgba(15,23,42,.35); color:#0f172a; overflow:hidden; }
+.tbd-cab { display:flex; align-items:center; gap:14px; padding:18px 22px; background:linear-gradient(120deg, #b91c1c, #991b1b); color:#fff; }
+.tbd-cab > i { width:46px; height:46px; border-radius:14px; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.3); display:inline-flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+.tbd-cab > div { flex:1; min-width:0; } .tbd-cab b { display:block; font-size:17px; line-height:1.2; } .tbd-cab small { display:block; font-size:12.5px; opacity:.9; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tbd-x { width:34px; height:34px; border-radius:50%; border:0; background:rgba(255,255,255,.2); color:#fff; font-size:20px; cursor:pointer; flex-shrink:0; } .tbd-x:hover { background:rgba(255,255,255,.32); }
+.tbd-corpo { padding:16px 22px 6px; overflow:auto; }
+.tbd-kpis { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin:0 0 12px; }
+.tbd-kpis div { border:1px solid #fecaca; background:#fff5f5; border-radius:12px; padding:9px 12px; min-width:0; }
+.tbd-kpis dt { font-size:10.5px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; color:#991b1b; margin:0 0 3px; }
+.tbd-kpis dd { margin:0; background:none; border:0; padding:0; box-shadow:none; font-size:14.5px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.25; overflow-wrap:anywhere; }
+.tbd-kpis dd.mini { font-size:12.5px; font-weight:700; color:#334155; }
+.tbd-oque { display:flex; gap:10px; align-items:flex-start; margin:0 0 14px; padding:10px 12px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#78350f; font-size:12.5px; line-height:1.5; }
+.tbd-oque i { margin-top:3px; color:#d97706; }
+.tbd-oque b { color:#92400e; }
+.tbd-lab { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:12px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:#475569; margin:0 0 6px; }
+.tbd-lab small { font-weight:600; text-transform:none; letter-spacing:0; color:#94a3b8; }
+.tbd-lab small.ok { color:#15803d; }
+.tbd textarea { width:100%; box-sizing:border-box; min-height:84px; resize:vertical; border:1.5px solid #cbd5e1; border-radius:12px; padding:10px 12px; font:inherit; font-size:14px; line-height:1.45; color:#0f172a; outline:0; }
+.tbd textarea:focus { border-color:#b91c1c; box-shadow:0 0 0 3px rgba(185,28,28,.14); }
+.tbd-pe { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:14px 22px 18px; border-top:1px solid #e2e8f0; flex-wrap:wrap; }
+.tbd-nao, .tbd-ok { height:48px; border-radius:12px; font:inherit; font-size:14px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:0 18px; }
+.tbd-nao { border:1px solid #cbd5e1; background:#fff; color:#0f172a; } .tbd-nao:hover { border-color:#64748b; background:#f8fafc; }
+.tbd-ok { border:0; background:linear-gradient(135deg, #dc2626, #b91c1c); color:#fff; box-shadow:0 8px 18px rgba(220,38,38,.25); min-width:220px; } .tbd-ok:hover { filter:brightness(1.06); }
+.tbd-ok:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; filter:none; }
+@media (max-width:600px) { .tbd { padding:0; align-items:flex-end; } .tbd-caixa { border-radius:18px 18px 0 0; max-height:94vh; } .tbd-kpis { grid-template-columns:1fr 1fr; } .tbd-kpis div:last-child { grid-column:1 / -1; } .tbd-pe { padding-bottom:max(18px, env(safe-area-inset-bottom)); } .tbd-ok { flex:1; } }
+</style>
+<div class="tbd" id="tbdBox" hidden>
+  <div class="tbd-fundo" data-tbd-fecha></div>
+  <div class="tbd-caixa" role="dialog" aria-modal="true" aria-labelledby="tbdTit">
+    <header class="tbd-cab"><i class="fas fa-rotate-left"></i><div><b id="tbdTit">Desfazer este recebimento</b><small id="tbdSub"></small></div><button type="button" class="tbd-x" data-tbd-fecha title="Fechar">&times;</button></header>
+    <div class="tbd-corpo">
+      <dl class="tbd-kpis">
+        <div><dt>Valor</dt><dd id="tbdValor"></dd></div>
+        <div><dt>Data</dt><dd id="tbdData"></dd></div>
+        <div><dt>Como foi pago</dt><dd class="mini" id="tbdOnde"></dd></div>
+      </dl>
+      <p class="tbd-oque"><i class="fas fa-triangle-exclamation"></i><span><b>O que acontece:</b> este pagamento sai da cobrança, que volta para <b>a receber</b> (ou fica parcial). Se o dinheiro veio do Extrato, a linha do banco fica livre para outra cobrança. Fica na Auditoria quem desfez, quando e o motivo.</span></p>
+      <label class="tbd-lab" for="tbdMotivo"><span>Motivo</span><small id="tbdConta">pelo menos 5 letras</small></label>
+      <textarea id="tbdMotivo" maxlength="300" placeholder="ex.: baixa sem dinheiro — o boleto foi marcado como pago no app, mas o cliente já tinha pago por Pix"></textarea>
+    </div>
+    <footer class="tbd-pe">
+      <button type="button" class="tbd-nao" data-tbd-fecha>Deixar como está</button>
+      <button type="button" class="tbd-ok" id="tbdOk" disabled><i class="fas fa-rotate-left"></i> <span>Desfazer recebimento</span></button>
+    </footer>
+  </div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('tbdBox'), motivo = document.getElementById('tbdMotivo'), ok = document.getElementById('tbdOk'),
+      conta = document.getElementById('tbdConta'), form = null;
+  function fechar() { box.hidden = true; form = null; }
+  function letras() { return motivo.value.trim().length; }
+  function rever() {
+    var n = letras(), pode = n >= 5;
+    ok.disabled = !pode;
+    conta.textContent = pode ? 'pode desfazer' : (n ? ('faltam ' + (5 - n) + ' letra' + (5 - n !== 1 ? 's' : '')) : 'pelo menos 5 letras');
+    conta.classList.toggle('ok', pode);
+  }
+  // o formulário .tj-desf da janela chama txDesfazer(this) no onsubmit: abre a caixa e segura o envio até ter motivo
+  window.txDesfazer = function (f) {
+    if (f.dataset.ok === '1') return true;
+    form = f;
+    document.getElementById('tbdSub').textContent = [f.getAttribute('data-cliente'), f.getAttribute('data-cob')].filter(Boolean).join(' · ');
+    document.getElementById('tbdValor').textContent = f.getAttribute('data-valor') || '';
+    document.getElementById('tbdData').textContent = f.getAttribute('data-data') || '';
+    document.getElementById('tbdOnde').textContent = f.getAttribute('data-onde') || '';
+    motivo.value = ''; rever(); box.hidden = false;
+    setTimeout(function () { motivo.focus(); }, 30);
+    return false;
+  };
+  function confirmar() {
+    if (!form || letras() < 5) return;
+    form.motivo.value = motivo.value.trim(); form.dataset.ok = '1';
+    ok.disabled = true; ok.querySelector('span').textContent = 'Desfazendo…';
+    form.submit();
+  }
+  motivo.addEventListener('input', rever);
+  motivo.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); confirmar(); } });
+  ok.addEventListener('click', confirmar);
+  box.querySelectorAll('[data-tbd-fecha]').forEach(function (b) { b.addEventListener('click', fechar); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) fechar(); });
+})();
+</script>

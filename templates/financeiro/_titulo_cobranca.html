@@ -220,10 +220,11 @@
         {% set pode_desf = not restrito and current_user.is_admin() and pode_rota('financeiro.baixa_desfazer') %}
         {% for p in pagtos %}<div><b>{{ p.valor | float | format_currency }}</b><span>{{ p.data_baixa.strftime('%d/%m/%Y') }} · {{ p.onde }}{% if p.quem %} · {{ p.quem }}{% endif %}</span>
           {# 25/11/2026: recebimento que caiu na cobrança errada (B2t) — só admin, com motivo #}
+          {# 02/12/2026: o prompt() do navegador tinha quebra de linha na string e nem rodava (o formulário ia sem motivo).
+             Agora abre a caixa "Desfazer este recebimento" (_baixa_desfazer.html), que pede o motivo e envia este formulário. #}
           {% if pode_desf %}<form method="POST" action="{{ url_for('financeiro.baixa_desfazer', baixa_id=p.id) }}" class="tj-desf"
-                onsubmit="var m = prompt('Desfazer este recebimento de {{ p.valor | float | format_currency }}? A cobrança volta para a receber e o dinheiro fica livre no Extrato.
-
-Motivo:'); if (!m || m.trim().length < 5) { if (m !== null) alert('Escreva o motivo (pelo menos 5 letras).'); return false; } this.motivo.value = m; return true;">
+                onsubmit="return window.txDesfazer ? txDesfazer(this) : false" data-cliente="{{ nome }}" data-cob="{{ desc }}"
+                data-valor="{{ p.valor | float | format_currency }}" data-data="{{ p.data_baixa.strftime('%d/%m/%Y') }}" data-onde="{{ p.onde }}{% if p.quem %} · {{ p.quem }}{% endif %}">
             <input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="motivo">
             <button type="submit" title="Recebimento errado? Desfaz só este pagamento: a cobrança volta para a receber"><i class="fas fa-rotate-left"></i> Desfazer</button></form>{% endif %}
         </div>{% endfor %}

@@ -289,11 +289,11 @@ def baixa_desfazer(baixa_id):
                 flash('Este recebimento é o próprio boleto pago no banco: ele é verdadeiro e não se desfaz.', 'warning')
                 return redirect(volta)
     execute_query('DELETE FROM fin_titulo_baixas WHERE id = %s', (baixa_id,), fetch=False)
-    recalcular_status(x['titulo_id'])
+    st, _ = recalcular_status(x['titulo_id'])
     registrar('escrita.desfez_recebimento', 'financeiro', tabela='fin_titulos', registro_id=x['titulo_id'],
               antes={'empresa': x['contraparte_nome'], 'cobrança': x['descricao'], 'valor': str(x['valor']),
                      'data': str(x['data_baixa']), 'referencia': ref, 'linha do extrato': x.get('lancamento_id')},
-              depois={'status': 'recebimento desfeito', 'motivo': motivo})
+              depois={'status': 'recebimento desfeito', 'motivo': motivo, 'ficou': st})
     extra = ''
     if x.get('lancamento_id'):
         lanc = _q('SELECT * FROM extrato_lancamentos WHERE id = %s', (x['lancamento_id'],), one=True)
@@ -312,7 +312,9 @@ def baixa_desfazer(baixa_id):
                 extra += ' O crédito foi ligado ao boleto certo.'
             if 'dobro' in sits:
                 extra += ' O pagamento repetido ficou no Extrato como PAGO EM DOBRO.'
-    flash('Recebimento desfeito: %s · %s voltou para a receber.%s' % (x['contraparte_nome'] or '', x['descricao'] or '', extra), 'success')
+    # 02/12/2026 (Art Auto Posto): tirada uma baixa sem dinheiro, o título pode continuar recebido pelo que sobrou (Pix + desconto)
+    ficou = {'liquidado': 'continua recebido pelos outros pagamentos', 'parcial': 'ficou recebido em parte'}.get(st, 'voltou para a receber')
+    flash('Recebimento desfeito: %s · %s %s.%s' % (x['contraparte_nome'] or '', x['descricao'] or '', ficou, extra), 'success')
     return redirect(volta)
 
 

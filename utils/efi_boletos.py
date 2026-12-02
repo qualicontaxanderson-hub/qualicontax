@@ -83,7 +83,8 @@ def _saldo(titulo_id):
            (titulo_id,), one=True)
     if not t:
         return None, Decimal('0')
-    return t, Decimal(str(t['valor'])) - Decimal(str(t['valor_baixado'] or 0))
+    from utils.financeiro_core import saldo_a_receber
+    return t, saldo_a_receber(t['id'])      # 02/12/2026: abate também o desconto (Art Auto Posto, baixa de R$ 40 sem dinheiro)
 
 
 def _baixa_paga(b, valor_pago, pago_em, credito_em):
