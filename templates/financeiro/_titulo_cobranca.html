@@ -124,7 +124,12 @@
       <div class="tj-copias">
         <dt>1 · Texto da cobrança <small>· o que está sendo cobrado, valor, vencimento e o link da página do cliente, onde ele copia o Pix ou a linha digitável; cole no WhatsApp</small></dt>
         <div class="tj-copias-txt">
+          {% if ve_dividas and escolher|length > 1 %}
+          {# 02/12/2026: com mais de um honorário em aberto, o botão abre a caixa "O que vai no texto": todos, só este ou alguns (_cobranca_escolher.html) #}
+          <button type="button" class="tj-ib tj-ib-pix" onclick="txEscolher(this)" data-escolher='{{ escolher | tojson }}' data-texto-atual="{{ copias.texto }}" data-pagina-atual="{{ copias.pagina }}" data-url="{{ url_texto }}" data-cliente="{{ nome }}" title="Escolha o que vai no texto: todos os honorários em aberto, só este ou alguns"><i class="fab fa-whatsapp"></i>Copiar texto da cobrança</button>
+          {% else %}
           <button type="button" class="tj-ib tj-ib-pix" data-copiar data-copiar-rotulo="Texto da cobrança" data-copiar-texto="{{ copias.texto }}" title="Copia o texto pronto para colar no WhatsApp"><i class="fab fa-whatsapp"></i>Copiar texto da cobrança</button>
+          {% endif %}
           {% if not restrito %}<a class="tj-ib tj-ib-pix" href="{{ copias.pagina }}" target="_blank" rel="noopener" title="Abre a página que o cliente vê ao tocar no link do texto: Copiar código Pix, Copiar linha digitável, boleto e nota"><i class="fas fa-mobile-screen-button"></i>Página do cliente</a>{% endif %}
         </div>
         <dt class="tj-copias-2">2 · Código para pagar <small>· mande cada um numa mensagem só dele: no celular o cliente copia a mensagem inteira e cola no app do banco</small></dt>

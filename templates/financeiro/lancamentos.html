@@ -694,6 +694,7 @@
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/contato_sugere.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mascaras_registro.js') }}"></script>
+{% include 'financeiro/_cobranca_escolher.html' %}{# 02/12/2026: caixa "O que vai no texto da cobrança" #}
 <div class="tx-gav" id="txGav" hidden>
   <div class="tx-gav-fundo" onclick="txGavFechar()"></div>
   <div class="tx-gav-pane">

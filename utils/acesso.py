@@ -537,6 +537,7 @@ MAPA = {
     'financeiro.titulo_perdido_voltar': 'financeiro.titulos.excluir',
     'financeiro.baixa_desfazer': 'financeiro.titulos.excluir',
     'financeiro.duplicidade': 'financeiro.titulos',
+    'financeiro.titulo_cobranca_texto': 'financeiro.titulos',      # 02/12/2026: texto da cobrança com os honorários escolhidos
     'financeiro.duplicidade_devolver': 'financeiro.cobranca.vincular',
     'financeiro.duplicidade_devolver_desfazer': 'financeiro.cobranca.vincular',
     'financeiro.acdiv_novo': 'financeiro.cobranca.vincular',

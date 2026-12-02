@@ -63,28 +63,50 @@ def _boleto_do_titulo(boletos):
 
 def levantar(grupo_id, hoje=None, empresa_ids=None):
     """Tudo o que a janela e a página do grupo precisam. Devolve None se o grupo não existe."""
-    from models.fin_empresa import FinEmpresa
-    hoje = hoje or _hoje()
     g = grupo(grupo_id)
     if not g:
         return None
-    validos = set(empresa_ids or FinEmpresa.ids_validos())
     cids = [r['cliente_id'] for r in execute_query('SELECT cliente_id FROM cliente_grupo_relacao WHERE grupo_id = %s',
                                                    (grupo_id,), fetch=True) or []]
+    return _levantar(g, cids, hoje=hoje, empresa_ids=empresa_ids)
+
+
+def levantar_cliente(cliente_id, titulo_ids=None, hoje=None):
+    """02/12/2026 — vários honorários do MESMO cliente num texto e num link só (Anderson: "dar a opção para enviar
+    todos ou um ou outros"). O mesmo desenho de levantar(): 'grupo' é o cliente e 'empresas' tem uma só.
+    ``titulo_ids``: só esses honorários; None = todos os em aberto do cliente."""
+    c = execute_query('SELECT id, numero_cliente, nome_razao_social, nome_fantasia FROM clientes WHERE id = %s',
+                      (cliente_id,), fetch=True, fetch_one=True)
+    if not c:
+        return None
+    g = {'id': None, 'nome': TR._nome(c['nome_razao_social']), 'fantasia': TR._nome(c['nome_fantasia'] or ''),
+         'numero': c['numero_cliente'], 'cliente_id': cliente_id, 'cliente': True}
+    return _levantar(g, [cliente_id], hoje=hoje, so_ids=titulo_ids)
+
+
+def _levantar(g, cids, hoje=None, empresa_ids=None, so_ids=None):
+    from models.fin_empresa import FinEmpresa
+    hoje = hoje or _hoje()
+    validos = set(empresa_ids or FinEmpresa.ids_validos())
     saida = {'grupo': g, 'empresas': [], 'contatos': [], 'hoje': hoje, 'n_empresas_grupo': len(cids),
              'total': 0.0, 'total_pagina': 0.0, 'n_titulos': 0, 'n_pagina': 0, 'n_vencidos': 0, 'n_expirados': 0,
              'n_sem_boleto': 0, 'n_perdidos': 0, 'cls': 'tx-hoje', 'rotulo': 'a vencer'}
     if not cids:
         return saida
     marc = ','.join(['%s'] * len(cids))
+    par = list(cids)
+    so = ''
+    if so_ids:                                   # só os honorários escolhidos (página de um cliente)
+        so = f" AND t.id IN ({','.join(['%s'] * len(so_ids))})"
+        par += [int(i) for i in so_ids]
     titulos = execute_query(
         f"""SELECT t.id, t.cliente_id, t.empresa_id, t.descricao, t.competencia, t.vencimento, t.status, t.perdido_em,
                    t.valor, t.valor_baixado, t.valor - t.valor_baixado AS saldo,
                    c.numero_cliente, c.nome_razao_social, c.nome_fantasia, c.cpf_cnpj, c.email, c.celular, c.telefone
               FROM fin_titulos t JOIN clientes c ON c.id = t.cliente_id
-             WHERE t.tipo = 'R' AND t.cliente_id IN ({marc})
+             WHERE t.tipo = 'R' AND t.cliente_id IN ({marc}){so}
                AND (t.status IN ('aberto', 'parcial') OR (t.status = 'cancelado' AND t.perdido_em IS NOT NULL))
-             ORDER BY c.numero_cliente, c.nome_razao_social, t.vencimento, t.id""", tuple(cids), fetch=True) or []
+             ORDER BY c.numero_cliente, c.nome_razao_social, t.vencimento, t.id""", tuple(par), fetch=True) or []
     titulos = [t for t in titulos if t['empresa_id'] in validos]
     bols = defaultdict(list)
     if titulos:
@@ -259,6 +281,45 @@ def carimbar_abertura(pag):
     execute_query('UPDATE fin_paginas_grupo SET aberto_em = NOW(), aberto_vezes = aberto_vezes + 1 WHERE id = %s', (pag['id'],))
 
 
+# ── a página de VÁRIOS honorários de um cliente (02/12/2026): /h/<token>, fin_paginas_cliente ──────────────────
+def pagina_cliente(cliente_id, titulo_ids, usuario_id=None):
+    """UM link para a escolha de honorários de um cliente. A mesma escolha (mesmos honorários) reaproveita o link;
+    escolha diferente ganha outro. None se a tabela ainda não existe (migração 25)."""
+    chave = ','.join(str(i) for i in sorted({int(x) for x in titulo_ids}))[:600]
+    try:
+        r = execute_query('SELECT * FROM fin_paginas_cliente WHERE cliente_id = %s AND titulos = %s ORDER BY id DESC LIMIT 1',
+                          (cliente_id, chave), fetch=True, fetch_one=True)
+    except Exception:
+        return None
+    if r:
+        return r
+    tok = secrets.token_urlsafe(24)
+    execute_query('INSERT INTO fin_paginas_cliente (cliente_id, titulos, token, criado_por) VALUES (%s, %s, %s, %s)',
+                  (cliente_id, chave, tok, usuario_id))
+    return execute_query('SELECT * FROM fin_paginas_cliente WHERE token = %s', (tok,), fetch=True, fetch_one=True)
+
+
+def pagina_cliente_por_token(token):
+    if not token or len(token) > 48:
+        return None
+    try:
+        return execute_query('SELECT * FROM fin_paginas_cliente WHERE token = %s', (token,), fetch=True, fetch_one=True)
+    except Exception:
+        return None
+
+
+def ids_da_pagina_cliente(pag):
+    return [int(x) for x in (pag.get('titulos') or '').split(',') if x.strip().isdigit()] if pag else []
+
+
+def url_da_pagina_cliente(pag):
+    return f"{APP_URL}/h/{pag['token']}" if pag else ''
+
+
+def carimbar_abertura_cliente(pag):
+    execute_query('UPDATE fin_paginas_cliente SET aberto_em = NOW(), aberto_vezes = aberto_vezes + 1 WHERE id = %s', (pag['id'],))
+
+
 # ── textos ──────────────────────────────────────────────────────────────────────────────────────
 def texto_whatsapp(d, link, empresa_nome):
     """Um texto só para o WhatsApp da rede: cada empresa com os seus honorários, o total e UM link."""
@@ -284,6 +345,32 @@ def texto_whatsapp(d, link, empresa_nome):
     n_e, n_t = len(emps), d['n_pagina']
     txt += [f"💰 *Total: {d['total_pagina_txt']}* · {n_e} empresa{'s' if n_e != 1 else ''} · {n_t} honorário{'s' if n_t != 1 else ''}", '']
     txt += [f"👉 Para {'regularizar' if d['n_vencidos'] else 'pagar'}, é só tocar no link. Lá estão todas as cobranças, "
+            'cada uma com o *Pix* ou a *linha digitável* para copiar e colar no app do banco, e o PDF do boleto.',
+            link, '', 'Qualquer dúvida é só responder por aqui. Obrigado pela parceria! 🙏']
+    return '\n'.join(txt)
+
+
+def texto_whatsapp_cliente(d, link, empresa_nome):
+    """02/12/2026 — Anderson: "se eu quiser mandar tudo para o cliente tem que ter uma forma de... dar a opção para
+    enviar todos ou um ou outros". Um texto só com os honorários escolhidos do cliente e UM link (/h/<token>),
+    nas mesmas três linhas do individual (📌 / 📅 / 💰)."""
+    emps = [e for e in d['empresas'] if e['n_pagina']]
+    if not emps or not link:
+        return ''
+    e = emps[0]
+    tits = [t for t in e['titulos'] if t['estado'] == 'na_pagina']
+    n = len(tits)
+    txt = [f'Olá! Aqui é da *{empresa_nome}*. 😊', '']
+    if d['n_vencidos']:
+        txt += [f"Passando para lembrar dos honorários da *{e['nome']}* que ainda constam em aberto. "
+                'Se algum pagamento já foi feito, pode desconsiderar. 🙂', '']
+    else:
+        txt += [f"Seguem as cobranças de honorários da *{e['nome']}*.", '']
+    for t in tits:
+        rot = 'Honorários' if t['desc'].lower().startswith('honor') else t['desc']
+        txt += [f"📌 {rot}" + (f" – {t['comp_num']}" if t['comp_num'] else ''), f"📅 Vencimento: {t['venc_txt']}", f"💰 Valor: {t['valor_txt']}", '']
+    txt += [f"💰 *Total: {d['total_pagina_txt']}* · {n} honorário{'s' if n != 1 else ''}", '']
+    txt += [f"👉 Para {'regularizar' if d['n_vencidos'] else 'pagar'}, é só tocar no link. Lá estão as {n} cobranças, "
             'cada uma com o *Pix* ou a *linha digitável* para copiar e colar no app do banco, e o PDF do boleto.',
             link, '', 'Qualquer dúvida é só responder por aqui. Obrigado pela parceria! 🙏']
     return '\n'.join(txt)

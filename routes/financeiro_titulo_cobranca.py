@@ -196,6 +196,14 @@ def janela(titulo_id, restrito=None):
         abertos.append({'id': titulo_id, 'desc': TR._desc(t), 'vencimento': t['vencimento'], 'v': saldo, 'valor': TR.brl(saldo),
                         'tag': tag, 'cls': cls, 'bol': TR._BOL.get(boleto['situacao'], 'sem') if boleto else 'sem', 'atual': True})
         abertos.sort(key=lambda o: (o['vencimento'] or date.min, o['id']))
+    # 02/12/2026: a caixa "O que vai no texto da cobrança" (botão Copiar texto, com mais de um em aberto): cada
+    # honorário com o que pode ir (boleto ativo) e, se não pode, o porquê — Anderson: "dar a opção para enviar
+    # todos ou um ou outros, abrir uma caixa bonitinha para selecionar".
+    _MOTIVO = {'expirado': 'boleto expirado · reemita antes', 'sem': 'sem boleto · emita a cobrança',
+               'pago': 'boleto pago · falta a baixa', 'identificado': 'pagamento identificado'}
+    escolher = [{'id': o['id'], 'desc': o['desc'], 'tag': o['tag'], 'valor': o['valor'], 'v': round(float(o['v'] or 0), 2),
+                 'vencido': o['cls'] == 'tx-venc', 'atual': bool(o.get('atual')), 'ok': o['bol'] in ('aberto', 'vencido'),
+                 'motivo': _MOTIVO.get(o['bol'], '')} for o in abertos]
 
     # ── os CONTATOS da empresa mandam no e-mail e no telefone (Anderson, 15/11/2026: "o telefone e e-mail
     #    têm que vir dos contatos... lembre sempre: o e-mail e telefone do CNPJ" são só o último recurso).
@@ -262,8 +270,53 @@ def janela(titulo_id, restrito=None):
         cli_n=cli_n, cli_tot=TR.brl(cli_tot), regua=regua, eventos=ev, pagtos=pagtos,
         destinatarios=destinatarios, contatos=contatos, whats=whats, email_cab=email_cab, fone_cab=fone_cab,
         composicao=composicao, comp_fonte=comp_fonte, comp_soma=TR.brl(comp_soma),
-        comp_difere=comp_difere, copias=copias, nota_pdf_ok=bool(nota and nota.get('situacao') in ('autorizada', 'cancelada')),
+        comp_difere=comp_difere, copias=copias, escolher=escolher,
+        url_texto=url_for('financeiro.titulo_cobranca_texto', titulo_id=titulo_id), nota_pdf_ok=bool(nota and nota.get('situacao') in ('autorizada', 'cancelada')),
         BOLETO_ROTULO=TR.BOLETO_ROTULO, SIT_BOLETO=SITUACOES, volta=volta, email_padrao=t.get('email') or '',
         cel=cel, msg=TR._msg_cobranca([t], saldo) if cel else '',
         cancelavel=t['status'] == 'aberto' and not t['valor_baixado'], hoje=hoje, hoje_iso=hoje.isoformat(),
         restrito=restrito, ve_dividas=_ve_dividas(restrito))
+
+
+@financeiro.route('/financeiro/titulos/<int:titulo_id>/cobranca/texto', methods=['POST'])
+@permission_required('financeiro.titulos')
+def titulo_cobranca_texto(titulo_id):
+    """02/12/2026 — Anderson: "aqui eu copio só o que está selecionado; se eu quiser mandar tudo para o cliente tem
+    que ter uma forma de, ao clicar em Copiar texto da cobrança, dar a opção para enviar todos ou um ou outros".
+    Recebe os honorários marcados na caixa (ids) e devolve o texto do WhatsApp e o link: um só → o texto de sempre,
+    com a página do boleto (/c/<token>); dois ou mais → um texto só com UMA página (/h/<token>) de todas as
+    cobranças, no molde da página do grupo. Quem não tem boleto ativo fica de fora, e a resposta diz quem."""
+    from flask import jsonify
+    from flask_login import current_user
+    from models.nfse_emissao import NfseEmitida
+    from utils.cobranca_email import _doc_fmt, _empresa, textos_para_copiar
+    t = execute_query('SELECT id, cliente_id, contraparte_doc FROM fin_titulos WHERE id = %s', (titulo_id,), fetch=True, fetch_one=True)
+    if not t or not t['cliente_id']:
+        return jsonify(ok=False, erro='Este honorário não está ligado a um cliente do cadastro.'), 404
+    ids = sorted({int(x) for x in (request.form.get('ids') or '').split(',') if x.strip().isdigit()})
+    if not ids:
+        return jsonify(ok=False, erro='Marque pelo menos um honorário.'), 400
+    d = CG.levantar_cliente(t['cliente_id'], ids)
+    if not d:
+        return jsonify(ok=False, erro='Cliente não encontrado.'), 404
+    todos = [x for e in d['empresas'] for x in e['titulos']]
+    if {x['id'] for x in todos} != set(ids):
+        return jsonify(ok=False, erro='Algum honorário marcado não é deste cliente ou já saiu do em aberto. Feche e abra a janela de novo.'), 400
+    vai = [x for x in todos if x['estado'] == 'na_pagina']
+    _POR_QUE = {'expirado': 'boleto expirado', 'sem_boleto': 'sem boleto', 'pago': 'boleto pago, falta a baixa', 'identificado': 'pagamento identificado'}
+    fora = ['%s (%s)' % (x['desc'], _POR_QUE.get(x['estado'], x['estado'])) for x in todos if x['estado'] != 'na_pagina']
+    if not vai:
+        return jsonify(ok=False, erro='Nenhum dos marcados tem boleto ativo: ' + '; '.join(fora) + '.'), 400
+    if len(vai) == 1:
+        x = vai[0]
+        b = x['boleto']
+        nota = NfseEmitida.get(b['nfse_id']) if b.get('nfse_id') else None
+        cp = textos_para_copiar(b, nota, _empresa(b['empresa_id']), cliente_nome=d['grupo']['nome'],
+                                cliente_doc=_doc_fmt(t['contraparte_doc']), competencia=x['competencia'])
+        return jsonify(ok=True, texto=cp['texto'], link=cp['pagina'], n=1, total=x['valor_txt'], fora=fora)
+    pag = CG.pagina_cliente(t['cliente_id'], [x['id'] for x in vai], current_user.id)
+    link = CG.url_da_pagina_cliente(pag)
+    if not link:
+        return jsonify(ok=False, erro='A página de várias cobranças ainda não está pronta neste servidor (migração 25).'), 500
+    texto = CG.texto_whatsapp_cliente(d, link, _empresa(vai[0]['boleto']['empresa_id']))
+    return jsonify(ok=True, texto=texto, link=link, n=len(vai), total=d['total_pagina_txt'], fora=fora)

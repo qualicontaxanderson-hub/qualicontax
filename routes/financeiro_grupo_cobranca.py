@@ -127,3 +127,52 @@ def pagina_grupo(token):
     return render_template('financeiro/pagar_grupo_publico.html', g=d['grupo'], boletos=boletos, empresa=empresa,
                            total=d['total_pagina_txt'], n=len(boletos), n_emp=n_emp, n_vencidos=sum(1 for b in boletos if b['vencido']),
                            slogan='a EMPRESA é sua, a PARCERIA é NOSSA')
+
+
+# ── a página de VÁRIOS honorários do MESMO cliente (02/12/2026) ──────────────────────────────────
+def _qr_dos_boletos(boletos):
+    """O QR Code do Pix de cada boleto da página (base64), quando a biblioteca existe."""
+    try:
+        import qrcode
+    except Exception:
+        return
+    for b in boletos:
+        if b.get('pix'):
+            q = qrcode.QRCode(border=1, box_size=6)
+            q.add_data(b['pix'])
+            q.make(fit=True)
+            buf = io.BytesIO()
+            q.make_image().save(buf, format='PNG')
+            b['qr'] = base64.b64encode(buf.getvalue()).decode()
+
+
+@cobranca_publica.route('/h/<token>')
+def pagina_cliente(token):
+    """02/12/2026 — Anderson: "se eu quiser mandar tudo para o cliente tem que ter uma forma de... dar a opção para
+    enviar todos ou um ou outros". A página dos honorários ESCOLHIDOS na janela da cobrança (botão Copiar texto →
+    caixa Todos / Só este / alguns), no molde da página do grupo. Pública: só quem tem o link chega. Viva: lista os
+    boletos ativos daqueles honorários na hora em que abre (o que foi pago some). Cada boleto conta como "cliente
+    abriu o boleto" na linha do tempo; se quem abre é da EQUIPE, não conta e vai o aviso (como na página do boleto)."""
+    from utils import cobranca_email, equipe_aparelho
+    pag = CG.pagina_cliente_por_token(token)
+    if not pag:
+        abort(404)
+    ids = CG.ids_da_pagina_cliente(pag)
+    d = CG.levantar_cliente(pag['cliente_id'], ids) if ids else None
+    if not d:
+        abort(404)
+    CG.carimbar_abertura_cliente(pag)
+    eq = equipe_aparelho.quem()
+    ativos = [t['boleto'] for e in d['empresas'] for t in e['titulos'] if t['estado'] == 'na_pagina']
+    for b in ativos:
+        tok = cobranca_email.garantir_token(b)
+        if tok:
+            cobranca_email.registrar_abertura(tok, 'boleto', carimbar=not eq)
+    if eq and ativos:
+        equipe_aparelho.avisar(eq, ativos[0], 'boleto')
+    boletos = CG.boletos_da_pagina(d)
+    _qr_dos_boletos(boletos)
+    empresa = _empresa(d['empresas'][0]['empresa_id']) if d['empresas'] else 'Qualicontax'
+    return render_template('financeiro/pagar_grupo_publico.html', g=d['grupo'], cliente=True, boletos=boletos, empresa=empresa,
+                           total=d['total_pagina_txt'], n=len(boletos), n_emp=1, n_vencidos=sum(1 for b in boletos if b['vencido']),
+                           slogan='a EMPRESA é sua, a PARCERIA é NOSSA')

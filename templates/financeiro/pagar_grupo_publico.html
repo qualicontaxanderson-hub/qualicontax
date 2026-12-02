@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>{{ empresa }} · Cobranças do grupo {{ g.nome }}</title>
+<title>{{ empresa }} · Cobranças {{ 'de' if cliente else 'do grupo' }} {{ g.nome }}</title>
 <style>
   :root { --verde:#1e4d2b; --verde2:#2f8f3e; --verde-f:#f3f8f4; --tinta:#1f2933; --cinza:#667085; --linha:#e4ebe6; --ambar:#b45309; --verm:#b91c1c; }
   * { box-sizing:border-box; }
@@ -67,23 +67,24 @@
   </div>
 
   <div class="card cab">
-    <div class="cli">Empresas do grupo</div>
+    <div class="cli">{{ 'Cobranças em aberto' if cliente else 'Empresas do grupo' }}</div>
     <div class="nome">{{ g.nome }}</div>
     <div class="valor">{{ total }}</div>
     <span class="pill{{ ' vencido' if n_vencidos }}">{{ n }} cobrança{{ 's' if n != 1 }} em aberto{% if n_vencidos %} · {{ n_vencidos }} vencida{{ 's' if n_vencidos != 1 }}{% endif %}</span>
-    <div class="venc">{{ n_emp }} empresa{{ 's' if n_emp != 1 }}. Cada cobrança abaixo tem o seu Pix e o seu boleto; pague uma a uma.</div>
-    {% if n > 1 %}<div class="indice">{% for b in boletos %}<a href="#b{{ loop.index }}">{{ loop.index }}. {{ b.empresa | truncate(26, True, '…') }}</a>{% endfor %}</div>{% endif %}
+    <div class="venc">{% if not cliente %}{{ n_emp }} empresa{{ 's' if n_emp != 1 }}. {% endif %}Cada cobrança abaixo tem o seu Pix e o seu boleto; pague uma a uma.</div>
+    {% if n > 1 %}<div class="indice">{% for b in boletos %}<a href="#b{{ loop.index }}">{{ loop.index }}. {{ (b.honorario if cliente else b.empresa) | truncate(26, True, '…') }}</a>{% endfor %}</div>{% endif %}
   </div>
 
   {% if not boletos %}
-  <div class="card aviso pago"><b>Nada em aberto.</b> Obrigado! Não há cobrança pendente para as empresas do grupo.</div>
+  <div class="card aviso pago"><b>Nada em aberto.</b> Obrigado! Não há cobrança pendente{{ '' if cliente else ' para as empresas do grupo' }}.</div>
   {% endif %}
 
   {% for b in boletos %}
   <div class="card emp{{ ' vencido' if b.vencido }}" id="b{{ loop.index }}">
-    <div class="quem">{{ loop.index }} de {{ n }} · {{ b.doc }}</div>
-    <div class="nomeemp">{{ b.empresa }}</div>
-    <div class="hon"><b>{{ b.honorario }}</b><span class="v">{{ b.valor }}</span></div>
+    {# 02/12/2026: na página de UM cliente (/h) o destaque é o honorário; a empresa vai na linha de baixo #}
+    <div class="quem">{{ loop.index }} de {{ n }} · {{ (('competência ' ~ b.competencia) if b.competencia else b.doc) if cliente else b.doc }}</div>
+    <div class="nomeemp">{{ b.honorario if cliente else b.empresa }}</div>
+    <div class="hon"><b>{{ (b.itens[0].nome if b.itens else b.honorario) if cliente else b.honorario }}</b><span class="v">{{ b.valor }}</span></div>
     <div class="dt">{{ 'Venceu em' if b.vencido else 'Vence em' }} {{ b.venc }}<span class="pill {{ 'vencido' if b.vencido else 'aberto' }}">{{ 'vencido · ainda pode pagar' if b.vencido else 'a vencer' }}</span>{% if b.charge_id %} · boleto nº {{ b.numero }}{% endif %}</div>
     {% if b.pix %}
     <button type="button" class="btn" data-copiar="{{ b.pix }}" data-ok="Código Pix copiado!">

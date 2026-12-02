@@ -1,0 +1,165 @@
+{# ── "O que vai no texto da cobrança" — 02/12/2026 ─────────────────────────────────────────────────────────────
+   Anderson: "aqui eu copio só o que está selecionado; se eu quiser mandar tudo para o cliente tem que ter uma forma
+   de, ao clicar em Copiar texto da cobrança, dar a opção para enviar todos ou um ou outros, abrir uma caixa
+   bonitinha para selecionar". A caixa abre do botão "Copiar texto da cobrança" da janela quando o cliente tem mais
+   de um honorário em aberto: lista todos (vencidos e a vencer), com Todos / Só este / Só os vencidos. Um honorário
+   escolhido → o texto de sempre, com o link da página do boleto; dois ou mais → um texto só com UM link
+   (/h/<token>), a página com todas as cobranças (molde da página do grupo). Quem não tem boleto ativo (expirado,
+   sem boleto, pago sem baixa) aparece desligado, com o porquê. Incluída em titulos_receber.html e lancamentos.html
+   (as duas telas que abrem a janela da cobrança). #}
+<style>
+.tce { position:fixed; inset:0; z-index:1200; display:flex; align-items:center; justify-content:center; padding:16px; }
+.tce[hidden] { display:none; }
+.tce-fundo { position:absolute; inset:0; background:rgba(15,23,42,.55); backdrop-filter:blur(2px); }
+.tce-caixa { position:relative; width:min(600px, 100%); max-height:92vh; display:flex; flex-direction:column; background:#fff; border-radius:20px; box-shadow:0 30px 80px rgba(15,23,42,.35); color:#0f172a; overflow:hidden; }
+.tce-cab { display:flex; align-items:center; gap:14px; padding:18px 22px; background:linear-gradient(120deg, #0f766e, #115e59); color:#fff; }
+.tce-cab > i { width:46px; height:46px; border-radius:14px; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.3); display:inline-flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+.tce-cab > div { flex:1; min-width:0; } .tce-cab b { display:block; font-size:17px; line-height:1.2; } .tce-cab small { display:block; font-size:12.5px; opacity:.9; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tce-x { width:34px; height:34px; border-radius:50%; border:0; background:rgba(255,255,255,.2); color:#fff; font-size:20px; cursor:pointer; flex-shrink:0; } .tce-x:hover { background:rgba(255,255,255,.32); }
+.tce-corpo { padding:14px 22px 6px; overflow:auto; }
+.tce-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.tce-chips button { height:32px; padding:0 12px; border-radius:99px; border:1px solid #cbd5e1; background:#fff; font:inherit; font-size:12.5px; font-weight:700; color:#334155; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+.tce-chips button i { font-size:11px; color:#0f766e; } .tce-chips button:hover { border-color:#0f766e; background:#f0fdfa; }
+.tce-chips button.on { border-color:#0f766e; background:#0f766e; color:#fff; } .tce-chips button.on i { color:#fff; }
+.tce-lista { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.tce-lista li { display:flex; align-items:center; gap:12px; border:1px solid #e2e8f0; border-left:4px solid #94a3b8; background:#fff; border-radius:10px; padding:9px 12px; cursor:pointer; user-select:none; transition:background .12s, border-color .12s; }
+.tce-lista li.venc { border-left-color:#dc2626; } .tce-lista li.fut { border-left-color:#2563eb; }
+.tce-lista li:hover { background:#f8fafc; }
+.tce-lista li.on { background:#f0fdfa; border-color:#99f6e4; border-left-color:#0f766e; }
+.tce-lista li.nao { cursor:not-allowed; opacity:.62; background:#f8fafc; } .tce-lista li.nao:hover { background:#f8fafc; }
+.tce-lista .cx { width:22px; height:22px; border-radius:7px; border:2px solid #cbd5e1; display:inline-flex; align-items:center; justify-content:center; font-size:11px; color:#fff; flex-shrink:0; }
+.tce-lista li.on .cx { background:#0f766e; border-color:#0f766e; } .tce-lista li.nao .cx { border-style:dashed; }
+.tce-lista .tx { flex:1; min-width:0; } .tce-lista b { display:block; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tce-lista b u { text-decoration:none; font-size:10.5px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:#0f766e; background:#ccfbf1; border-radius:6px; padding:1px 6px; margin-left:6px; vertical-align:1px; }
+.tce-lista small { display:block; font-size:12px; color:#64748b; font-weight:600; margin-top:1px; } .tce-lista li.venc small { color:#b91c1c; }
+.tce-lista li.nao small { color:#b45309; }
+.tce-lista em { font-style:normal; font-weight:800; font-size:14.5px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tce-fora { display:flex; gap:8px; align-items:flex-start; margin:10px 0 0; padding:9px 12px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:12.5px; line-height:1.45; }
+.tce-fora[hidden] { display:none; } .tce-fora i { margin-top:2px; }
+.tce-fora.erro { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+.tce-nota { margin:10px 0 0; font-size:12.5px; color:#64748b; line-height:1.45; } .tce-nota i { color:#0f766e; margin-right:4px; }
+.tce-pe { display:flex; align-items:center; gap:10px; padding:14px 22px 18px; border-top:1px solid #e2e8f0; flex-wrap:wrap; }
+.tce-tot { flex:1; min-width:120px; line-height:1.2; } .tce-tot b { display:block; font-size:12px; color:#64748b; font-weight:700; } .tce-tot span { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; color:#0f172a; }
+.tce-pag, .tce-ok { height:48px; border-radius:12px; font:inherit; font-size:14px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:0 16px; text-decoration:none; }
+.tce-pag { border:1px solid #cbd5e1; background:#fff; color:#0f172a; } .tce-pag:hover { border-color:#0f766e; background:#f0fdfa; color:#0f172a; } .tce-pag[hidden] { display:none; }
+.tce-ok { border:0; background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; box-shadow:0 8px 18px rgba(22,163,74,.25); min-width:170px; } .tce-ok:hover { filter:brightness(1.06); }
+.tce-ok:disabled { opacity:.5; cursor:not-allowed; box-shadow:none; } .tce-ok.esperando span::after { content:'…'; }
+@media (max-width:600px) { .tce { padding:0; align-items:flex-end; } .tce-caixa { border-radius:18px 18px 0 0; max-height:94vh; } .tce-pe { padding-bottom:max(18px, env(safe-area-inset-bottom)); } .tce-ok { flex:1; } }
+</style>
+<div class="tce" id="tceBox" hidden>
+  <div class="tce-fundo" data-tce-fecha></div>
+  <div class="tce-caixa" role="dialog" aria-modal="true" aria-labelledby="tceTit">
+    <header class="tce-cab"><i class="fab fa-whatsapp"></i><div><b id="tceTit">O que vai no texto da cobrança</b><small id="tceSub"></small></div><button type="button" class="tce-x" data-tce-fecha title="Fechar">&times;</button></header>
+    <div class="tce-corpo">
+      <div class="tce-chips" id="tceChips">
+        <button type="button" data-q="todos"><i class="fas fa-check-double"></i> Todos</button>
+        <button type="button" data-q="este"><i class="fas fa-eye"></i> Só este</button>
+        <button type="button" data-q="venc"><i class="fas fa-clock"></i> Só os vencidos</button>
+      </div>
+      <ul class="tce-lista" id="tceLista"></ul>
+      <p class="tce-fora" id="tceFora" hidden><i class="fas fa-triangle-exclamation"></i><span></span></p>
+      <p class="tce-nota"><i class="fas fa-link"></i>Um honorário: o texto leva à página do boleto dele. Dois ou mais: um texto só, com um link único onde o cliente vê todas as cobranças, cada uma com o Pix, a linha digitável e o PDF.</p>
+    </div>
+    <footer class="tce-pe">
+      <div class="tce-tot"><b id="tceN"></b><span id="tceTot"></span></div>
+      <a class="tce-pag" id="tcePag" href="#" target="_blank" rel="noopener" hidden title="Abre a página que o cliente vai ver"><i class="fas fa-mobile-screen-button"></i> Ver a página</a>
+      <button type="button" class="tce-ok" id="tceOk"><i class="fab fa-whatsapp"></i> <span>Copiar texto</span></button>
+    </footer>
+  </div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('tceBox'), lista = document.getElementById('tceLista'), fora = document.getElementById('tceFora'),
+      pag = document.getElementById('tcePag'), ok = document.getElementById('tceOk'), chips = document.getElementById('tceChips');
+  var st = {itens: [], sel: {}, url: '', atual: null, textoAtual: '', paginaAtual: '', pronto: null, pedido: 0, copiarAoChegar: false};
+  var CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  function brl(v) { return 'R$ ' + (Math.round(v * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function fechar() { box.hidden = true; st.copiarAoChegar = false; }
+  function podeMarcar(i) { return i.ok || (i.atual && !!st.textoAtual); }
+  function chave() { return Object.keys(st.sel).map(Number).sort(function (a, b) { return a - b; }).join(','); }
+
+  window.txEscolher = function (btn) {
+    try { st.itens = JSON.parse(btn.getAttribute('data-escolher') || '[]'); } catch (e) { st.itens = []; }
+    st.url = btn.getAttribute('data-url') || ''; st.textoAtual = btn.getAttribute('data-texto-atual') || ''; st.paginaAtual = btn.getAttribute('data-pagina-atual') || '';
+    st.atual = null; st.sel = {}; st.pronto = null; st.copiarAoChegar = false;
+    st.itens.forEach(function (i) { if (i.atual) { st.atual = i.id; if (podeMarcar(i)) st.sel[i.id] = true; } });
+    var n = st.itens.length, nv = st.itens.filter(function (i) { return i.vencido; }).length;
+    document.getElementById('tceSub').textContent = (btn.getAttribute('data-cliente') || '') + ' · ' + n + ' honorário' + (n !== 1 ? 's' : '') + ' em aberto' + (nv ? ' · ' + nv + ' vencido' + (nv !== 1 ? 's' : '') : '');
+    desenhar(); box.hidden = false; pedir();
+  };
+
+  function desenhar() {
+    lista.innerHTML = '';
+    st.itens.forEach(function (i) {
+      var li = document.createElement('li'), pode = podeMarcar(i);
+      li.className = (i.vencido ? 'venc' : 'fut') + (st.sel[i.id] ? ' on' : '') + (pode ? '' : ' nao');
+      li.innerHTML = '<span class="cx"><i class="fas fa-check"></i></span><span class="tx"><b></b><small></small></span><em></em>';
+      li.querySelector('b').textContent = i.desc;
+      if (i.atual) { var u = document.createElement('u'); u.textContent = 'nesta janela'; li.querySelector('b').appendChild(u); }
+      li.querySelector('small').textContent = pode ? i.tag : (i.tag + ' · ' + i.motivo);
+      li.querySelector('em').textContent = i.valor;
+      li.title = pode ? 'Clique para marcar ou desmarcar' : 'Não dá para mandar: ' + i.motivo;
+      if (pode) li.addEventListener('click', function () { if (st.sel[i.id]) delete st.sel[i.id]; else st.sel[i.id] = true; desenhar(); pedir(); });
+      lista.appendChild(li);
+    });
+    var ids = Object.keys(st.sel), tot = 0;
+    st.itens.forEach(function (i) { if (st.sel[i.id]) tot += Number(i.v || 0); });
+    document.getElementById('tceN').textContent = ids.length ? (ids.length + ' honorário' + (ids.length !== 1 ? 's' : '') + ' no texto') : 'Nada marcado';
+    document.getElementById('tceTot').textContent = ids.length ? brl(tot) : '';
+    ok.disabled = !ids.length;
+    var marc = st.itens.filter(podeMarcar), todos = marc.length && marc.every(function (i) { return st.sel[i.id]; }),
+        este = ids.length === 1 && st.sel[st.atual], vencs = marc.filter(function (i) { return i.vencido; }),
+        sov = vencs.length && ids.length === vencs.length && vencs.every(function (i) { return st.sel[i.id]; });
+    chips.querySelector('[data-q="todos"]').classList.toggle('on', !!todos);
+    chips.querySelector('[data-q="este"]').classList.toggle('on', !!este && !todos);
+    chips.querySelector('[data-q="venc"]').classList.toggle('on', !!sov && !todos);
+    chips.querySelector('[data-q="este"]').hidden = !st.atual || !st.itens.some(function (i) { return i.atual && podeMarcar(i); });
+    chips.querySelector('[data-q="venc"]').hidden = !vencs.length;
+  }
+  chips.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-q]'); if (!b) return;
+    st.sel = {};
+    st.itens.forEach(function (i) {
+      if (!podeMarcar(i)) return;
+      if (b.dataset.q === 'todos' || (b.dataset.q === 'este' && i.atual) || (b.dataset.q === 'venc' && i.vencido)) st.sel[i.id] = true;
+    });
+    desenhar(); pedir();
+  });
+
+  function mostrarFora(msg, erro) { fora.querySelector('span').textContent = msg; fora.classList.toggle('erro', !!erro); fora.hidden = !msg; }
+  // o texto é pedido assim que a escolha muda, para o Copiar ser imediato (o navegador só copia no clique)
+  function pedir() {
+    var k = chave(); st.pronto = null; pag.hidden = true; mostrarFora('');
+    ok.classList.remove('esperando');
+    if (!k) return;
+    if (k === String(st.atual) && st.textoAtual) {
+      st.pronto = {texto: st.textoAtual, link: st.paginaAtual};
+      if (st.paginaAtual) { pag.href = st.paginaAtual; pag.hidden = false; }
+      return;
+    }
+    var n = ++st.pedido; ok.classList.add('esperando');
+    var fd = new FormData(); fd.append('ids', k); if (CSRF) fd.append('csrf_token', CSRF);
+    fetch(st.url, {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}})
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (n !== st.pedido) return;
+        ok.classList.remove('esperando');
+        if (!j.ok) { mostrarFora(j.erro || 'Não consegui montar o texto.', true); return; }
+        st.pronto = j;
+        if (j.link) { pag.href = j.link; pag.hidden = false; }
+        if (j.fora && j.fora.length) mostrarFora('Fica de fora do texto e do link, por não ter boleto ativo: ' + j.fora.join('; ') + '.');
+        if (st.copiarAoChegar) { st.copiarAoChegar = false; copiarAgora(); }
+      })
+      .catch(function () { if (n === st.pedido) { ok.classList.remove('esperando'); mostrarFora('Não consegui montar o texto agora. Tente de novo.', true); } });
+  }
+  function copiarAgora() {
+    if (!st.pronto || !st.pronto.texto) return;
+    if (window.qcxCopiar) window.qcxCopiar.copiar(st.pronto.texto);
+    else if (navigator.clipboard) navigator.clipboard.writeText(st.pronto.texto);
+    fechar();
+  }
+  ok.addEventListener('click', function () { if (st.pronto) copiarAgora(); else if (chave()) st.copiarAoChegar = true; });
+  box.querySelectorAll('[data-tce-fecha]').forEach(function (b) { b.addEventListener('click', fechar); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) fechar(); });
+})();
+</script>
