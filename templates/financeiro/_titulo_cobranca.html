@@ -202,9 +202,11 @@
         </style>{% endif %}
       </div>{% endif %}
       {% if boleto.situacao in ('waiting', 'unpaid') and not restrito and pode_rota('financeiro.boleto_vencimento') %}
-      <form method="POST" action="{{ url_for('financeiro.boleto_vencimento', boleto_id=boleto.id) }}" class="tj-form">
+      {% set troca = boleto.provedor in ('bradesco', 'cora') %}
+      <form method="POST" action="{{ url_for('financeiro.boleto_vencimento', boleto_id=boleto.id) }}" class="tj-form"
+            {% if troca %}onsubmit="return confirm('Prorrogar no {{ 'Bradesco' if boleto.provedor == 'bradesco' else 'Cora' }}:\n\n• sai um boleto NOVO com a data escolhida (código de barras e Pix novos) e o cliente recebe por e-mail;\n• este boleto é cancelado no banco.\n\nContinuar?');"{% endif %}>
         <input type="hidden" name="volta" value="{{ volta }}">
-        <label for="tjv_{{ boleto.id }}">Prorrogar vencimento <small>· o mesmo boleto passa a vencer na data nova</small></label>
+        <label for="tjv_{{ boleto.id }}">Prorrogar vencimento <small>· {% if troca %}sai um boleto novo com a data nova (código e Pix novos) e este é cancelado{% else %}o mesmo boleto passa a vencer na data nova{% endif %}</small></label>
         <div><input type="date" id="tjv_{{ boleto.id }}" name="vencimento" required min="{{ hoje_iso }}"><button type="submit"><i class="fas fa-calendar-check"></i> Prorrogar</button></div>
       </form>
       {% elif boleto.situacao == 'expired' and aberto and not restrito and pode_rota('financeiro.boleto_reemitir') %}

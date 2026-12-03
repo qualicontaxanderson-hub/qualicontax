@@ -789,12 +789,17 @@ def boleto_vencimento(boleto_id):
     if b['situacao'] not in ('waiting', 'unpaid'):
         flash('Só boleto aguardando pagamento ou vencido pode mudar de vencimento.', 'warning')
         return redirect(volta)
-    if b['provedor'] in ('bradesco', 'cora'):
-        flash(f"{BANCO_EM[b['provedor']].capitalize()}, por enquanto: cancele este boleto e emita outro com o vencimento novo.", 'warning')
-        return redirect(volta)
     novo = _data_do_form('vencimento', _hoje())
     if not novo:
         flash('Informe o novo vencimento (hoje ou depois).', 'danger')
+        return redirect(volta)
+    if b['provedor'] in ('bradesco', 'cora'):
+        ok, msg, novo_id, aviso = prorrogar_por_boleto_novo(b, novo, current_user.id)
+        flash(msg, ('warning' if 'ATENÇÃO' in msg else 'success') if ok else 'danger')
+        if aviso:
+            flash(aviso, 'success' if aviso.startswith('E-mail enviado') else 'warning')
+        if ok and novo_id and volta == url_for('financeiro.boleto_detalhe', boleto_id=boleto_id):
+            volta = url_for('financeiro.boleto_detalhe', boleto_id=novo_id)      # a tela do boleto antigo vira a do novo
         return redirect(volta)
     try:
         efi, _ = FinCobrancaConta.cliente_efi(b['conta_cobranca_id'])
@@ -804,6 +809,8 @@ def boleto_vencimento(boleto_id):
         return redirect(volta)
     execute_query("UPDATE fin_boletos SET vencimento = %s, situacao = 'waiting', atualizado_em = NOW() WHERE id = %s",
                   (novo, boleto_id))
+    if b.get('titulo_id'):      # 03/12/2026: o título acompanha o boleto (A receber e Atrasados contam pelo título)
+        execute_query("UPDATE fin_titulos SET vencimento = %s WHERE id = %s AND status IN ('aberto', 'parcial')", (novo, b['titulo_id']))
     registrar('escrita.mudou_vencimento_boleto', 'financeiro', tabela='fin_boletos', registro_id=boleto_id,
               antes={'vencimento': str(b['vencimento'])},
               depois={'vencimento': str(novo), 'charge_id': b['charge_id'], 'titulo_id': b.get('titulo_id')})
@@ -859,6 +866,72 @@ def boleto_marcar_pago(boleto_id):
     flash('Boleto marcado como pago na Efí — não pode mais ser pago.'
           + (f" Título baixado em {quando.strftime('%d/%m/%Y')}." if baixou else ' O título já estava quitado.') + agr, 'success')
     return redirect(volta)
+
+
+def prorrogar_por_boleto_novo(b, venc, usuario_id):
+    """Prorrogar no Bradesco/Cora (03/12/2026 — Anderson: "quero que faça isso ou prorrogue o título"). Esses bancos não
+    mudam o vencimento pela nossa integração; então, num clique: (1) sai um boleto NOVO na mesma conta, para o mesmo
+    título e a mesma nota, com os mesmos itens e a data nova (o cliente recebe pelo e-mail de sempre); (2) só depois o
+    antigo é cancelado no banco (nunca fica sem boleto válido); (3) título, lançamento e lote passam a apontar para o
+    novo e o título vence na data nova. Devolve (ok, msg, novo_id, aviso_email)."""
+    from utils.financeiro_core import saldo_a_receber
+    banco = BANCO_DE.get(b['provedor'], 'o banco')
+    t = execute_query('SELECT id, empresa_id, cliente_id, status FROM fin_titulos WHERE id = %s',
+                      (b.get('titulo_id') or 0,), fetch=True, fetch_one=True)
+    if not t or t['status'] not in ('aberto', 'parcial'):
+        return False, 'O título deste boleto não está em aberto: nada a prorrogar.', None, None
+    conta = FinCobrancaConta.get(b['conta_cobranca_id'], com_segredos=True)
+    if not conta or not conta.get('ativo') or conta.get('so_consulta'):
+        return False, f'A conta deste boleto ({b.get("conta_apelido") or banco}) não emite mais boleto: cancele e emita pela conta nova.', None, None
+    tom = tomador_do_cliente(t['cliente_id'], consultar_cep=False) if t.get('cliente_id') else None
+    if not tom or not tom.get('documento'):
+        return False, 'O cadastro do cliente não tem CPF/CNPJ para o boleto novo.', None, None
+    pagador = _pagador_do_tomador(tom)
+    valor = Decimal(str(b['valor']))
+    saldo = saldo_a_receber(t['id'])
+    itens_json = b.get('itens_json') or []
+    if isinstance(itens_json, (str, bytes)):
+        try:
+            itens_json = json.loads(itens_json)
+        except ValueError:
+            itens_json = []
+    if saldo <= 0:
+        return False, 'O título já está quitado: nada a prorrogar.', None, None
+    if saldo < valor or not itens_json:        # já recebeu uma parte: o boleto novo cobra só o que falta
+        valor = saldo
+        itens_json = [{'nome': 'Saldo em aberto', 'valor': str(saldo), 'emite_nota': False}]
+    itens = [{'nome': i.get('nome') or '', 'valor': Decimal(str(i.get('valor') or 0)), 'emite_nota': False, 'servico_id': None}
+             for i in itens_json if not i.get('desconto')]
+    novo_id = FinBoleto.rascunho(b['empresa_id'], conta, t['id'], b.get('nfse_id'), valor, venc, pagador,
+                                 itens_json, b.get('mensagem'), usuario_id)
+    if not novo_id:
+        return False, 'Não foi possível registrar o boleto novo.', None, None
+    ok, msg, aviso = _emitir_na_efi(conta, novo_id, itens, pagador, venc, b.get('mensagem'), t['id'], b.get('nfse_id'), valor, usuario_id)
+    if not ok:
+        return False, msg + ' O boleto antigo continua valendo, nada mudou.', None, None
+    try:
+        (bradesco_boletos if b['provedor'] == 'bradesco' else cora_boletos).cancelar(b)
+        FinBoleto.atualizar_situacao(b['id'], 'canceled')
+        cancelou = True
+    except (BradescoErro, CoraErro, ValueError) as exc:
+        logger.warning('[prorrogar] boleto %s não cancelou: %s', b['id'], exc)
+        cancelou = False
+    execute_query('UPDATE fin_titulos SET boleto_id = %s, vencimento = %s WHERE id = %s', (novo_id, venc, t['id']))
+    execute_query('UPDATE fin_lancamentos SET boleto_id = %s WHERE boleto_id = %s', (novo_id, b['id']))
+    execute_query('UPDATE fin_lote_itens SET boleto_id = %s WHERE boleto_id = %s', (novo_id, b['id']))
+    registrar('escrita.prorrogou_boleto', 'financeiro', tabela='fin_boletos', registro_id=b['id'],
+              antes={'vencimento': str(b['vencimento']), 'boleto_id': b['id']},
+              depois={'vencimento': str(venc), 'novo_boleto_id': novo_id, 'antigo_cancelado': cancelou,
+                      'titulo_id': t['id'], 'valor': str(valor), 'provedor': b['provedor']})
+    nb = FinBoleto.get(novo_id)
+    msg = (f"Prorrogado para {venc.strftime('%d/%m/%Y')}: saiu um boleto novo {BANCO_EM.get(b['provedor'], 'no banco')} "
+           f"(nº {FinBoleto.numero(nb)}), com código de barras e Pix novos.")
+    if cancelou:
+        msg += ' O boleto antigo foi cancelado.'
+    else:
+        msg += (f' ATENÇÃO: {banco} não cancelou o boleto antigo (nº {FinBoleto.numero(b)}). Cancele-o pelo app do banco, '
+                'senão o cliente pode pagar os dois.')
+    return True, msg, novo_id, aviso
 
 
 def reemitir_expirado(b, venc, usuario_id):

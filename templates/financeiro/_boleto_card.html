@@ -62,12 +62,14 @@
         {# Mudar vencimento / Marcar como pago na Efí / Reemitir (14/11/2026) — o vencimento do título não muda #}
         {% if boleto.situacao in ('waiting', 'unpaid') %}
         <div>
-            <form method="POST" action="{{ url_for('financeiro.boleto_vencimento', boleto_id=boleto.id) }}" class="nd-email-form">
+            {% set troca = boleto.provedor in ('bradesco', 'cora') %}
+            <form method="POST" action="{{ url_for('financeiro.boleto_vencimento', boleto_id=boleto.id) }}" class="nd-email-form"
+                  {% if troca %}onsubmit="return confirm('Sai um boleto NOVO com a data escolhida (código de barras e Pix novos) e este é cancelado no banco. Continuar?');"{% endif %}>
                 <input type="hidden" name="volta" value="{{ volta }}">
                 <label class="nd-rotulo" for="bv_{{ boleto.id }}">Mudar vencimento</label>
                 <div class="nd-email-linha" style="flex-wrap:wrap"><input type="date" style="min-width:150px" id="bv_{{ boleto.id }}" name="vencimento" class="form-control" required min="{{ hoje_iso() }}">
-                <button class="btn btn-outline" type="submit" style="flex:1 1 auto"><i class="fas fa-calendar-day"></i> Mudar na Efí</button></div>
-                <small class="nd-ajuda">O mesmo boleto (mesmo código de barras) passa a vencer na data nova.</small>
+                <button class="btn btn-outline" type="submit" style="flex:1 1 auto"><i class="fas fa-calendar-day"></i> {{ 'Prorrogar' if troca else 'Mudar na Efí' }}</button></div>
+                <small class="nd-ajuda">{% if troca %}Sai um boleto novo com a data nova (código de barras e Pix novos), o cliente recebe por e-mail e este é cancelado.{% else %}O mesmo boleto (mesmo código de barras) passa a vencer na data nova.{% endif %}</small>
             </form>
             <form method="POST" action="{{ url_for('financeiro.boleto_marcar_pago', boleto_id=boleto.id) }}" class="nd-email-form"
                   onsubmit="return confirm('Marcar este boleto como PAGO na Efí? Ele não poderá mais ser pago pelo cliente.');">
