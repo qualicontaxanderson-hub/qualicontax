@@ -63,6 +63,19 @@ def _nome(n):
     return n
 
 
+def mes_servico(t):
+    """O mês do SERVIÇO cobrado (1º dia), para mostrar ao cliente e à equipe.
+
+    03/12/2026 — Anderson: "aparece nov/2026 e nov/2026, tem que aparecer com a informação correta". Os títulos do
+    Conexa tiveram a competência recarimbada para o mês do pagamento (DRE em caixa, 20/11), mas a descrição guarda o
+    mês do serviço ("Honorários · competência 10/2026 (Conexa 3106)"). Sem isso na descrição, vale a competência."""
+    import re as _re
+    m = _re.search(r'(?i)compet[eê]ncia\s+(\d{1,2})/(\d{4})', t.get('descricao') or '')
+    if m and 1 <= int(m.group(1)) <= 12:
+        return date(int(m.group(2)), int(m.group(1)), 1)
+    return t.get('competencia')
+
+
 def _desc(t):
     d = (t.get('descricao') or '').strip()
     # 17/11/2026: "Honorários e serviços — Inscrição estadual ST" é SERVIÇO avulso, não o honorário do mês: mostra o
@@ -73,7 +86,7 @@ def _desc(t):
         s = m.group(1).strip()
         return (s[:34] + '…') if len(s) > 35 else s
     if d.lower().startswith('honor'):
-        return 'Honorários ' + _comp(t['competencia'])
+        return 'Honorários ' + _comp(mes_servico(t))
     return (d[:34] + '…') if len(d) > 35 else (d or _comp(t['competencia']))
 
 

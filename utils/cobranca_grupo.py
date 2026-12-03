@@ -142,7 +142,7 @@ def _levantar(g, cids, hoje=None, empresa_ids=None, so_ids=None):
         if estado == 'na_pagina':
             tok = garantir_token(b)
             pagina_boleto = f'{APP_URL}/c/{tok}' if tok else ''
-        cp = t.get('competencia')
+        cp = TR.mes_servico(t)          # mês do serviço (Conexa recarimbado, 03/12/2026)
         item = {'id': t['id'], 'desc': TR._desc(t), 'competencia': TR._comp(cp), 'comp_num': f'{cp.month:02d}/{cp.year}' if cp else '', 'vencimento': venc,
                 'venc_txt': venc.strftime('%d/%m/%Y') if venc else '—', 'saldo': saldo, 'valor_txt': TR.brl(saldo),
                 'tag': tag, 'cls': cls, 'vencido': vencido, 'perdido': perdido, 'estado': estado, 'boleto': b,

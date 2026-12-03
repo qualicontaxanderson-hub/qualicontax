@@ -252,7 +252,7 @@ def janela(titulo_id, restrito=None):
     if boleto and boleto['situacao'] not in ('erro', 'canceled', 'rascunho', 'paid', 'settled', 'identified'):
         from utils.cobranca_email import _doc_fmt, _empresa, textos_para_copiar
         copias = textos_para_copiar(boleto, nota, _empresa(t['empresa_id']), cliente_nome=TR._nome(t['contraparte_nome']),
-                                    cliente_doc=_doc_fmt(t.get('contraparte_doc')), competencia=TR._comp(t.get('competencia')),
+                                    cliente_doc=_doc_fmt(t.get('contraparte_doc')), competencia=TR._comp(TR.mes_servico(t)),
                                     itens=[{'nome': i['nome'], 'valor': i['valor']} for i in composicao] if composicao and not comp_difere else None)
 
     aba = request.args.get('aba') if request.args.get('aba') in ('rec', 'abe', 'atr', 'ina', 'perd') else 'abe'
@@ -263,7 +263,7 @@ def janela(titulo_id, restrito=None):
     grupos_n = TR._grupos_dos_clientes([cid]).get(cid, []) if cid else []
     return render_template(
         'financeiro/_titulo_cobranca.html', t=t, aberto=aberto, saldo=saldo, saldo_txt=TR.brl(saldo), valor_txt=TR.brl(t['valor']),
-        tag=tag, cls=cls, desc=TR._desc(t), servico=TR._servico(t), comp=TR._comp(t.get('competencia')),
+        tag=tag, cls=cls, desc=TR._desc(t), servico=TR._servico(t), comp=TR._comp(TR.mes_servico(t)),
         grupos=grupos_n, grupos_ids=CG.ids_dos_grupos(grupos_n), doc=doc, nome=nome,
         iniciais=''.join(p[0] for p in nome.split()[:2]).upper(),
         boleto=boleto, boletos=boletos, nota=nota, outros=outros, abertos=abertos,
