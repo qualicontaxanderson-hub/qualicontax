@@ -109,6 +109,8 @@
                 <a href="{{ url_for(_fin_ep) }}" class="rail-link rail-financeiro {% if request.endpoint and 'financeiro' in request.endpoint and not request.path.startswith('/comercial/') %}active{% endif %}" title="Financeiro">
                     <i class="fas fa-dollar-sign"></i>
                     <span>Financeiro</span>
+                    {# 03/12/2026: lançamentos da equipe aguardando aprovação (só quem aprova vê o número) #}
+                    {% if lanc_sinal %}<em class="rail-badge">{{ lanc_sinal if lanc_sinal < 100 else '99+' }}</em>{% endif %}
                 </a>
             </li>
             {% endif %}

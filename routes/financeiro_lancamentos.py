@@ -263,6 +263,25 @@ def _descontos_na_edicao(ls):
             l['ed']['desc'] = por[l['id']]
 
 
+@financeiro.app_context_processor
+def _sinal_lancamentos():
+    """Número no ícone Financeiro do menu e na aba LANÇAMENTOS (03/12/2026 — Anderson: "quando tiver lançamentos
+    para aprovar tem que aparecer o lembrete no Financeiro e no Lançamento, se não quando acessamos para trabalhar
+    não tem nada e o usuário tem que nos cobrar"). Só para quem aprova: pedidos da equipe aguardando aprovação,
+    o mesmo quadro "aguardando aprovação" da tela (status LANCADO; o desconto conta junto com o pedido dele)."""
+    if not current_user.is_authenticated or request.endpoint in (None, 'static'):
+        return {}
+    try:
+        if not _aprovador():
+            return {}
+        r = execute_query("""SELECT COUNT(*) n FROM fin_lancamentos
+                              WHERE empresa_id = %s AND status = 'LANCADO' AND origem = 'SERVICO'""",
+                          (EMP,), fetch=True, fetch_one=True)
+        return {'lanc_sinal': int((r or {}).get('n') or 0)}
+    except Exception:
+        return {}
+
+
 @financeiro.route('/financeiro/lancamentos')
 @permission_required(PERM)
 def lancamentos():

@@ -38,6 +38,9 @@
 }
 .nff-tab:hover { color: #fff; border-color: rgba(255,255,255,.5); }
 .nff-tab.active { color: #0f3d2e; background: #fff; border-color: #fff; font-weight: 800; }
+/* 03/12/2026: número vermelho na aba (lançamentos aguardando aprovação) */
+.nff-tab .nff-n { display:inline-block; margin-left:7px; min-width:18px; height:18px; padding:0 5px; border-radius:999px;
+    background:#dc2626; color:#fff; font-size:11px; font-weight:800; line-height:18px; text-align:center; vertical-align:1px; }
 
 /* ── Setas da barra (20/11/2026 — Anderson, num monitor menor: "vai até Fluxo de Caixa e não consigo ir para frente
    mais"). A barra rola de lado, mas no PC não há como arrastar: quando não cabe tudo, aparece uma seta em cada ponta

@@ -47,7 +47,7 @@
         {% if not _escondida and pode_rota(_ep) %}
         <a class="nff-tab {% if _pref == _ativa.pref %}active{% endif %}"
            href="{{ url_for(_ep) }}"
-           {% if _pref == _ativa.pref %}aria-current="page"{% endif %}>{{ _label }}</a>
+           {% if _pref == _ativa.pref %}aria-current="page"{% endif %}>{{ _label }}{% if _ep == 'financeiro.lancamentos' and lanc_sinal %}<em class="nff-n" title="{{ lanc_sinal }} aguardando aprovação">{{ lanc_sinal if lanc_sinal < 100 else '99+' }}</em>{% endif %}</a>
         {% endif %}
         {% endfor %}
     </div>
