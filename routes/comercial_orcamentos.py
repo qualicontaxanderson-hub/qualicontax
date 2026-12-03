@@ -21,6 +21,7 @@ from flask_login import current_user
 
 from models.fin_lancamento import FinComissaoAcordo, FinLancamento
 from models.orcamento import COMISSAO, COMO, STATUS, Orcamento
+from utils import aviso_equipe as AE
 from utils.atividade import registrar
 from utils.auth_helper import permission_required
 from utils.db_helper import execute_query
@@ -473,8 +474,12 @@ def orcamento_aprovar(oid):
         return _volta(oid)
     Orcamento.mudar(oid, 'APROVADO', current_user, 'aprovado', 'Aprovado por %s' % current_user.nome, aprovado_por=current_user.id, aprovado_em='NOW()', motivo=None)
     registrar('escrita.aprovou_orcamento', 'comercial', tabela='com_orcamentos', registro_id=oid, depois={'total': str(o['total'])})
-    _avisar_dono(o, 'Orçamento %s aprovado' % o['numero'], 'O orçamento %s (%s, R$ %s) foi aprovado por %s. Agora é mandar ao cliente e, feito o serviço, mandar para a cobrança.'
-                 % (o['numero'], _nome_cli(o), _brl(o['total']), current_user.nome))
+    _avisar_dono(o, 'Orçamento %s aprovado' % o['numero'], AE.montar(
+        'Orçamento %s aprovado' % o['numero'], '%s aprovou o seu orçamento. Já pode seguir com o cliente.' % current_user.nome,
+        _ficha(o), etiqueta='Aprovado', tom='g',
+        passos=['Mande o orçamento ao cliente (o PDF vai por e-mail, com o link para aceitar).',
+                'Feito o serviço, use "Mandar para a cobrança".'],
+        botao=('Abrir o orçamento', _link(o))))
     flash('Orçamento %s aprovado.' % o['numero'], 'success')
     return _volta(oid)
 
@@ -492,8 +497,11 @@ def orcamento_reprovar(oid):
         return _volta(oid)
     Orcamento.mudar(oid, 'REPROVADO', current_user, 'reprovado', 'Reprovado por %s: %s' % (current_user.nome, motivo), motivo=motivo)
     registrar('escrita.reprovou_orcamento', 'comercial', tabela='com_orcamentos', registro_id=oid, depois={'motivo': motivo})
-    _avisar_dono(o, 'Orçamento %s voltou para correção' % o['numero'], 'O orçamento %s (%s) foi reprovado por %s. Motivo: %s. Corrija e mande de novo para aprovação.'
-                 % (o['numero'], _nome_cli(o), current_user.nome, motivo))
+    _avisar_dono(o, 'Orçamento %s voltou para correção' % o['numero'], AE.montar(
+        'Orçamento %s voltou para correção' % o['numero'], '%s não aprovou o seu orçamento e devolveu para você corrigir.' % current_user.nome,
+        _ficha(o), etiqueta='Para corrigir', tom='r', destaque=('Motivo', motivo),
+        passos=['Abra o orçamento e corrija o que o motivo pede.', 'Mande de novo para aprovação.'],
+        botao=('Abrir o orçamento', _link(o))))
     flash('Orçamento %s devolvido para correção.' % o['numero'], 'success')
     return _volta(oid)
 
@@ -742,18 +750,39 @@ def _emails_de(usuario_ids):
     return [r['email'] for r in execute_query("SELECT email FROM usuarios WHERE id IN (%s) AND email LIKE '%%@%%' AND situacao = 'ATIVO'" % ids, fetch=True) or []]
 
 
-def _avisar(paras, assunto, texto):
+def _avisar(paras, assunto, corpo):
+    """``corpo`` = (html, texto) de utils/aviso_equipe.montar (03/12/2026: o molde dos avisos à equipe)."""
     if not paras:
         return
     try:
         from utils.email_envio import enviar
-        enviar(paras, assunto, texto.replace('\n', '<br>'), texto, servico='orcamento', usuario_id=current_user.id, cliente=False)   # aviso à equipe: sem cópia/rodapé de cliente
+        html, texto = corpo
+        enviar(paras, assunto, html, texto, servico='orcamento', usuario_id=current_user.id, cliente=False)   # aviso à equipe: sem cópia/rodapé de cliente
     except Exception:
         logger.exception('[orcamento] aviso por e-mail')
 
 
-def _avisar_dono(o, assunto, texto):
-    _avisar(_emails_de([o['criado_por']]), assunto, texto)
+def _avisar_dono(o, assunto, corpo):
+    _avisar(_emails_de([o['criado_por']]), assunto, corpo)
+
+
+def _link(o, aba=None):
+    if aba:
+        return url_for('comercial.orcamentos', abrir=o['id'], aba=aba, _external=True)
+    return url_for('comercial.orcamentos', abrir=o['id'], _external=True)
+
+
+def _ficha(o):
+    """Os dados do orçamento na ficha do aviso à equipe."""
+    total = 'R$ %s' % _brl(o['total'])
+    if o.get('parcelas') and o['parcelas'] > 1:
+        total += ' em %dx' % o['parcelas']
+    return [('Orçamento', o['numero']),
+            ('Cliente', _nome_cli(o) + ((' (nº %s)' % o['cliente_num']) if o.get('cliente_num') else '')),
+            ('Total', total),
+            ('Entrada', ('R$ %s' % _brl(o['entrada_valor'])) if o.get('entrada_valor') else None),
+            ('Pagamento', COMO.get(o['como'], o['como']) if o.get('como') else None),
+            ('Montado por', o.get('criado_por_nome'))]
 
 
 def _aprovadores():
@@ -790,8 +819,11 @@ def _texto_aprovacao(o, itens):
 
 def _avisar_aprovadores(o):
     rows = [r for r in _aprovadores() if '@' in (r.get('email') or '')]
-    _avisar([r['email'] for r in rows], 'Orçamento %s para aprovar' % o['numero'],
-            '%s mandou o orçamento %s (%s, R$ %s) para aprovação.\n\nAbra Comercial › Orçamentos › Para aprovar.' % (current_user.nome, o['numero'], _nome_cli(o), _brl(o['total'])))
+    _avisar([r['email'] for r in rows], 'Orçamento %s para aprovar' % o['numero'], AE.montar(
+        'Orçamento %s para aprovar' % o['numero'], '%s montou um orçamento e pediu a sua aprovação.' % current_user.nome,
+        _ficha(o), etiqueta='Para aprovar', tom='a',
+        passos=['Confira os serviços e os valores.', 'Aprove, ou devolva para correção dizendo o motivo.'],
+        botao=('Conferir e aprovar', _link(o, 'APROVACAO'))))
 
 
 def _brl(v):

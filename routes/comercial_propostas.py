@@ -22,6 +22,7 @@ from models.prest_contrato import AREAS, PrestContrato, brl
 from routes.comercial_orcamentos import comercial
 from routes.proposta_publica import proposta as publico
 from routes import financeiro_contratos as FC
+from utils import aviso_equipe as AE
 from utils import proposta_servicos as PS
 from utils.atividade import registrar
 from utils.auth_helper import permission_required
@@ -185,6 +186,14 @@ def _email_destinatario(a, p, link):
     return FC._enviar([a['email']], 'Proposta de serviços · %s' % d['cliente_nome'], html, texto)
 
 
+def _ficha(p, m):
+    """Os dados da proposta na ficha do aviso à equipe (utils/aviso_equipe, 03/12/2026)."""
+    return [('Proposta', ('nº %s' % p['numero']) if p.get('numero') else None),
+            ('Para', m['destino']),
+            ('Empresas', str(len(m['empresas'])) if len(m.get('empresas') or []) > 1 else None),
+            ('Honorários', '%s por mês' % m['total_txt'])]
+
+
 def _avisar_aprovadores(p):
     try:
         rows = execute_query(
@@ -193,11 +202,12 @@ def _avisar_aprovadores(p):
                                JOIN perfil_permissoes pp ON pp.perfil_id = up.perfil_id WHERE pp.permissao_codigo = %s))""", (APROVAR,), fetch=True) or []
         m = PS.montar(p['dados'])
         link = url_for('comercial.proposta_ver', pid=p['id'], _external=True)
-        html = ('<p><b>%s</b> montou a proposta de serviços para <b>%s</b> (honorários de %s por mês) e pediu a sua aprovação.</p>'
-                '<p><a href="%s" style="background:#15803d;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;">Conferir e aprovar</a></p>'
-                % (FC._esc_html(getattr(current_user, 'nome', '')), FC._esc_html(m['destino']), m['total_txt'], link))
-        FC._enviar([r['email'] for r in rows], 'Proposta para aprovar – %s' % m['destino'], html,
-                   '%s pediu a aprovação da proposta de %s. Abra: %s' % (getattr(current_user, 'nome', ''), m['destino'], link))
+        html, texto = AE.montar(
+            'Proposta para aprovar', '%s montou uma proposta de serviços e pediu a sua aprovação.' % getattr(current_user, 'nome', ''),
+            _ficha(p, m), etiqueta='Para aprovar', tom='a',
+            passos=['Confira os serviços e os honorários.', 'Aprove, ou devolva para correção.'],
+            botao=('Conferir e aprovar', link))
+        FC._enviar([r['email'] for r in rows], 'Proposta para aprovar – %s' % m['destino'], html, texto, cliente=False)
     except Exception:
         logger.exception('[propostas] aviso de aprovação')
 
@@ -649,12 +659,17 @@ def _avisar_aceite(p, nome, recusou=False, motivo=''):
             return
         link = url_for('comercial.proposta_ver', pid=p['id'], _external=True)
         if recusou:
-            html = '<p><b>%s</b> recusou a proposta nº %s (%s)%s.</p><p><a href="%s">Abrir a proposta</a></p>' % (FC._esc_html(nome), p.get('numero'), FC._esc_html(m['destino']), (': "%s"' % FC._esc_html(motivo)) if motivo else '', link)
-            FC._enviar(para, 'Proposta recusada – %s' % m['destino'], html, '%s recusou a proposta nº %s. %s' % (nome, p.get('numero'), link))
+            html, texto = AE.montar(
+                'Proposta recusada', '%s recusou a proposta de serviços.' % nome, _ficha(p, m), etiqueta='Recusada', tom='r',
+                destaque=('Motivo do cliente', motivo) if motivo else None,
+                passos=['Fale com o cliente para entender o que pesou.', 'Se for o caso, ajuste a proposta e mande de novo.'],
+                botao=('Abrir a proposta', link))
+            FC._enviar(para, 'Proposta recusada – %s' % m['destino'], html, texto, cliente=False)
         else:
-            html = ('<p><b>%s</b> aceitou a proposta nº %s (%s, honorários de %s por mês).</p>'
-                    '<p><a href="%s" style="background:#15803d;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;">Converter em contrato</a></p>'
-                    % (FC._esc_html(nome), p.get('numero'), FC._esc_html(m['destino']), m['total_txt'], link))
-            FC._enviar(para, 'Proposta aceita – %s' % m['destino'], html, '%s aceitou a proposta nº %s. Converta em contrato: %s' % (nome, p.get('numero'), link))
+            html, texto = AE.montar(
+                'Proposta aceita', '%s aceitou a proposta de serviços.' % nome, _ficha(p, m), etiqueta='Aceita', tom='g',
+                passos=['Abra a proposta e converta em contrato.', 'O contrato vai para aprovação e depois para o cliente assinar.'],
+                botao=('Converter em contrato', link))
+            FC._enviar(para, 'Proposta aceita – %s' % m['destino'], html, texto, cliente=False)
     except Exception:
         logger.exception('[propostas] aviso de aceite')

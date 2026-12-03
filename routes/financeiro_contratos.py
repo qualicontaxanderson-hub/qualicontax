@@ -433,11 +433,16 @@ def _avisar_aprovadores(c):
             (APROVAR,), fetch=True) or []
         emp = c['dados']['empresas'][0]['razao']
         link = url_for('financeiro.contrato_ver', cid=c['id'], _external=True)
-        html = ('<p><b>%s</b> montou o contrato de prestação de serviços de <b>%s</b> (honorários de %s por mês) e pediu a sua aprovação.</p>'
-                '<p><a href="%s" style="background:#15803d;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;">Conferir e aprovar</a></p>'
-                % (_esc_html(getattr(current_user, 'nome', '')), _esc_html(emp), brl(c['dados'].get('valor')), link))
-        _enviar([r['email'] for r in rows], 'Contrato para aprovar – %s' % emp, html,
-                '%s pediu a aprovação do contrato de %s. Abra: %s' % (getattr(current_user, 'nome', ''), emp, link), cliente=False)
+        from utils import aviso_equipe as AE   # molde dos avisos à equipe (03/12/2026)
+        n_emp = len(c['dados'].get('empresas') or [])
+        html, texto = AE.montar(
+            'Contrato para aprovar', '%s montou um contrato de prestação de serviços e pediu a sua aprovação.' % getattr(current_user, 'nome', ''),
+            [('Contrato', ('nº %s' % c['numero']) if c.get('numero') else None), ('Empresa', emp),
+             ('Empresas', str(n_emp) if n_emp > 1 else None), ('Honorários', '%s por mês' % brl(c['dados'].get('valor')))],
+            etiqueta='Para aprovar', tom='a',
+            passos=['Confira as empresas, os serviços e os honorários.', 'Aprove, ou devolva para correção.'],
+            botao=('Conferir e aprovar', link))
+        _enviar([r['email'] for r in rows], 'Contrato para aprovar – %s' % emp, html, texto, cliente=False)
     except Exception:
         logger.exception('[contratos] aviso de aprovação')
 
