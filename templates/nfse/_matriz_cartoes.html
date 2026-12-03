@@ -284,8 +284,10 @@
         <button type="button" data-v="fiorilli" class="{{ 'on' if emissor == 'fiorilli' }}">Sistema da prefeitura (ISSWeb)</button>
         <button type="button" data-v="nacional" class="{{ 'on' if emissor == 'nacional' }}">Emissor Nacional</button>
     </div>
-    {% elif aceita in ('nao', 'sem_convenio') %}
-    <div class="mc-ok warn"><i class="fas fa-triangle-exclamation"></i><span><b>{{ (emp.cidade or 'Esta cidade')|title }} não aceita o Emissor Nacional</b>, e a ligação com o sistema dessa prefeitura ainda não existe.</span></div>
+    {% elif aceita == 'nao' %}
+    <div class="mc-ok warn"><i class="fas fa-triangle-exclamation"></i><span><b>{{ (emp.cidade or 'Esta cidade')|title }} não marcou o Emissor Nacional como emissor oficial</b>, mas o governo aceita a nota de empresas da cidade por ele (outras já emitem assim). Se recusar, a nota volta com o motivo.</span></div>
+    {% elif aceita == 'sem_convenio' %}
+    <div class="mc-ok warn"><i class="fas fa-triangle-exclamation"></i><span><b>{{ (emp.cidade or 'Esta cidade')|title }} não tem convênio com o Ambiente Nacional</b>, e a ligação com o sistema dessa prefeitura ainda não existe.</span></div>
     {% elif aceita is none and ibge|length == 7 %}
     <div class="mc-ok warn"><i class="fas fa-triangle-exclamation"></i><span>Não consegui consultar agora se a cidade aceita o Emissor Nacional. A conferência é refeita ao abrir de novo.</span></div>
     {% endif %}

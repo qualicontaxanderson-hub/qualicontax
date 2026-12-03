@@ -12,6 +12,13 @@ para os emissores nacionais) — provado com a Roma (Senador Canedo) e a NH BR 1
 Produção e produção restrita têm parametrizações DIFERENTES (Morrinhos: prod 1, teste 0).
 Medido em 06/11/2026: 312 dos 486 clientes ativos em município que aceita, 171 não.
 
+02/12/2026 — CORREÇÃO: as recusas E0037/E0039 acima foram no ambiente de TESTE (tpAmb 2).
+Em produção o Sefin ACEITA a DPS de empresa (ME/EPP, não só MEI) de cidade com
+aderenteEmissorNacional = 0: Senador Canedo tem 65 notas de 30 ME/EPP geradas pelo Sefin
+Nacional em 2026 (Emissor Web e APIs), e a Blast (Terezópolis, 'nao') emitiu pelo Emissor
+Web em 02/12. O campo diz se a prefeitura adotou o emissor nacional como OFICIAL, não se o
+Sefin recusa. Por isso 'nao' é AVISO na matriz; só 'sem_convenio' (404) trava.
+
 Cache em memória por 12 h (a parametrização muda raramente; cada consulta abre mTLS).
 """
 import logging

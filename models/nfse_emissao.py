@@ -652,7 +652,10 @@ def faltas_da_matriz(emp, cfg, series, sugestao=None, aceita=False):
     if len(_dig(cfg.get('municipio_ibge'))) != 7:
         trava('matriz', 'Falta o município da empresa (código IBGE).')
     else:
-        # O Emissor Nacional só emite onde a prefeitura aderiu (E0037/E0039, 06/11/2026).
+        # 06/11/2026: as recusas E0037/E0039 vieram do ambiente de TESTE. Em produção o Sefin
+        # aceita empresa de cidade com aderenteEmissorNacional = 0 (Senador Canedo: 30 ME/EPP
+        # emitiram por ele em 2026; Blast/Terezópolis emitiu pelo Emissor Web em 02/12). Só a
+        # cidade SEM convênio (404) trava; "não aderente" vira aviso e o Sefin decide.
         if aceita is False:
             from utils.integrations.nfse_adn.convenio import aceita_emissor_nacional
             aceita = aceita_emissor_nacional(cfg.get('municipio_ibge'), ambiente=1)
@@ -662,16 +665,20 @@ def faltas_da_matriz(emp, cfg, series, sugestao=None, aceita=False):
                             'municipal da empresa: sem ela a prefeitura recusa a nota. Preencha a inscrição '
                             'municipal (está no alvará ou no cadastro da prefeitura).')
         elif (_dig(cfg.get('municipio_ibge')) != '3550308' and not _dig(cfg.get('inscricao_municipal'))
-                and aceita == 'sim'):
+                and aceita in ('sim', 'nao')):
             aviso('matriz', 'Sem inscrição municipal: algumas prefeituras recusam a nota sem ela.')
         if aceita in ('nao', 'sem_convenio') and emissor == 'fiorilli':
-            pass                     # o município não aceita o nacional, mas a nota vai pelo ISSWeb dele
-        elif aceita in ('nao', 'sem_convenio') and _dig(cfg.get('municipio_ibge')) in PROVEDOR_DO_MUNICIPIO:
-            trava('matriz', f'{cidade} não aceita o Emissor Nacional: a nota sai pelo sistema da prefeitura. '
-                            'Escolha esse caminho e preencha o endereço que a prefeitura informar.')
-        elif aceita in ('nao', 'sem_convenio'):
-            trava('matriz', f'{cidade} não aceita o Emissor Nacional, e a ligação com o sistema dessa '
-                            'prefeitura ainda não foi feita.')
+            pass                     # a nota vai pelo ISSWeb da prefeitura
+        elif aceita == 'sem_convenio' and _dig(cfg.get('municipio_ibge')) in PROVEDOR_DO_MUNICIPIO:
+            trava('matriz', f'{cidade} não tem convênio com o Ambiente Nacional: a nota sai pelo sistema da '
+                            'prefeitura. Escolha esse caminho e preencha o endereço que a prefeitura informar.')
+        elif aceita == 'sem_convenio':
+            trava('matriz', f'{cidade} não tem convênio com o Ambiente Nacional, e a ligação com o sistema '
+                            'dessa prefeitura ainda não foi feita.')
+        elif aceita == 'nao':
+            aviso('matriz', f'{cidade} não marcou o Emissor Nacional como emissor oficial, mas o governo '
+                            'aceita a nota de empresas da cidade por ele (outras já emitem assim). Se recusar, '
+                            'a nota volta com o motivo.')
         elif aceita is None:
             aviso('matriz', f'Não consegui consultar agora se {cidade} aceita o Emissor Nacional; '
                             'a conferência é refeita ao abrir de novo.')
