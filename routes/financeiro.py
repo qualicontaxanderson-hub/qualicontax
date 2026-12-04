@@ -1436,7 +1436,25 @@ def extrato():
         for v in o['variantes']:
             chave_conta[(o['empresa_id'], v)] = o['valor']
     painel_args = dict(args, classif=None, conta_pares=None)
+    painel = ExtratoLancamento.por_conta_painel(**painel_args)
+    # 04/12/2026 — Anderson: "as contas todas juntas ficam bagunçadas; abre
+    # tudo, mas para chegar no banco clica a empresa". Sem empresa escolhida o
+    # topo mostra um cartão por EMPRESA (soma das contas dela); com a empresa,
+    # os cartões são os bancos dela.
+    emp_cards = {}
+    for c in painel or []:
+        e = emp_cards.setdefault(c['empresa_id'], dict(
+            empresa_id=c['empresa_id'], n=0, sem_cat=0, creditos=0.0, debitos=0.0, contas=[]))
+        e['n'] += int(c['n'] or 0)
+        e['sem_cat'] += int(c['sem_cat'] or 0)
+        e['creditos'] += float(c['creditos'] or 0)
+        e['debitos'] += float(c['debitos'] or 0)
+        e['contas'].append(c)
+    _ordem = {x['cliente_id']: i for i, x in enumerate(emps)}
+    emp_cards = sorted(emp_cards.values(),
+                       key=lambda e: (-e['sem_cat'], _ordem.get(e['empresa_id'], 999)))
     return render_template('financeiro/extrato.html',
+                           emp_cards=emp_cards,
                            lancamentos=lancs,
                            n_travados=n_travados,
                            n_pares=_pares.get('casado', 0) // 2,
@@ -1448,7 +1466,7 @@ def extrato():
                            # a faixa de CONTAS do topo: cada conta e quanto
                            # falta classificar nela (não segue o filtro de
                            # conta, senão as outras sumiriam da faixa)
-                           por_conta_painel=ExtratoLancamento.por_conta_painel(**painel_args),
+                           por_conta_painel=painel,
                            # a cor da marca de cada banco vem do CATALOGO, nao
                            # do template: banco novo entra num lugar so
                            COR_BANCO=_cores_banco(),
