@@ -58,7 +58,6 @@ from enum import Enum
 import requests
 
 from models.dfe_certificado import DfeCertificado
-from utils import dropbox_sync
 from utils.certificado_digital import (CertificadoError, carregar_par_chave_cert,
                                        decifrar_senha)
 from utils.db_helper import execute_query
@@ -308,9 +307,10 @@ def abrir_sessao(cert: Certificado) -> 'SessaoADN':
     except CertificadoError as exc:
         raise SemCertificado(f'Falha ao decifrar a senha do certificado: {exc}') from exc
 
-    pfx = dropbox_sync._service.download_file(cert.dropbox_path)
+    pfx = DfeCertificado.baixar_pfx(cert.dono_id or cert.cliente_id, cert.dropbox_path)
     if not pfx:
-        raise SemCertificado(f'Falha ao baixar o .pfx de {cert.dropbox_path}.')
+        raise SemCertificado(f'Falha ao baixar o .pfx de {cert.dropbox_path} '
+                             '(não está nesse caminho nem na pasta atual da empresa).')
 
     try:
         chave_priv, x509, cadeia = carregar_par_chave_cert(pfx, senha)

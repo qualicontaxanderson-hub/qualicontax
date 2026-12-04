@@ -1985,18 +1985,42 @@ def _doc_fmt(d, pj):
     return f'{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}' if pj else f'{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}'
 
 
-def _reapontar_caminhos(pasta_de, pasta_para):
-    """A pasta da empresa mudou de nome: reaponta os caminhos gravados. O LIKE escapa % e _
-    (razões sanitizadas podem conter '_'), e o SUBSTRING preserva tudo depois do prefixo antigo."""
+def _reapontar_caminhos(pasta_de, pasta_para, cliente_id):
+    """A pasta da empresa mudou de nome: reaponta os caminhos gravados.
+
+    ``pasta_de``/``pasta_para`` são os caminhos ABSOLUTOS devolvidos por
+    ``renomear_pasta_empresa``. O LIKE escapa % e _ (razões sanitizadas podem
+    conter '_'), e o SUBSTRING preserva tudo depois do prefixo antigo.
+
+    Ordem e filtro importam (04/12/2026, FDF GESTAO nº 5): a varredura de
+    nfe_importacoes (7,8 milhões de linhas, sem índice pelo caminho) vinha
+    ANTES do certificado e sem filtro; a requisição morreu no meio, o
+    certificado ficou apontando para a pasta velha e a empresa passou 46 dias
+    sem captura e com NFS-e recusada. Agora o certificado é o PRIMEIRO, e a
+    nfe_importacoes é filtrada pelo cliente (usa o índice) e fica por último.
+
+    Devolve quantas linhas mudaram de verdade: ``execute_query`` devolve True
+    quando o UPDATE não acha linha, e True somado dava "7 caminhos" em toda
+    renomeação, mesmo sem nenhum.
+    """
     _like = (pasta_de.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')) + '/%'
     _corte = len(pasta_de) + 1
     tot = 0
-    for _t, _c in (('nfse_capturadas', 'xml_path'), ('cte_documentos', 'xml_caminho'),
-                   ('dfe_documentos', 'xml_caminho'), ('dfe_eventos', 'xml_caminho'),
-                   ('nfe_importacoes', 'xml_caminho'), ('dfe_certificados', 'dropbox_path'),
-                   ('documentos', 'caminho_arquivo')):
-        tot += execute_query(f'UPDATE {_t} SET {_c} = CONCAT(%s, SUBSTRING({_c}, %s)) WHERE {_c} LIKE %s',
-                             (pasta_para, _corte, _like)) or 0
+    for _t, _c, _dono in (('dfe_certificados', 'dropbox_path', None),
+                          ('nfse_capturadas', 'xml_path', None),
+                          ('cte_documentos', 'xml_caminho', None),
+                          ('dfe_documentos', 'xml_caminho', None),
+                          ('dfe_eventos', 'xml_caminho', None),
+                          ('documentos', 'caminho_arquivo', None),
+                          ('nfe_importacoes', 'xml_caminho', 'cliente_id')):
+        sql = f'UPDATE {_t} SET {_c} = CONCAT(%s, SUBSTRING({_c}, %s)) WHERE {_c} LIKE %s'
+        params = [pasta_para, _corte, _like]
+        if _dono:
+            sql += f' AND {_dono} = %s'
+            params.append(cliente_id)
+        n = execute_query(sql, tuple(params))
+        if isinstance(n, int) and not isinstance(n, bool):
+            tot += n
     return tot
 
 
@@ -2068,7 +2092,7 @@ def _trocar_identidade(cliente, novo):
                   depois={'numero_cliente': mud['numero_cliente'], 'pasta': pasta_nova,
                           'dropbox': st or 'sem_mudanca', 'nome': raz, 'por': 'ficha'})
     if de:
-        tot = _reapontar_caminhos(de, para)
+        tot = _reapontar_caminhos(de, para, id_)
         registrar('escrita.renomeou_pasta_empresa', 'cadastros', tabela='clientes', registro_id=id_,
                   antes={'pasta': pasta_antiga},
                   depois={'pasta': pasta_nova, 'dropbox': st, 'caminhos_atualizados': tot})
@@ -2976,7 +3000,7 @@ def editar(id):
                 # escapa % e _ (razões sanitizadas podem conter '_'), e o
                 # SUBSTRING preserva tudo depois do prefixo antigo.
                 if _pasta_de:
-                    _tot = _reapontar_caminhos(_pasta_de, _pasta_para)
+                    _tot = _reapontar_caminhos(_pasta_de, _pasta_para, id)
                     registrar('escrita.renomeou_pasta_empresa', 'cadastros',
                               tabela='clientes', registro_id=id,
                               antes={'pasta': pasta_antiga},
@@ -3247,22 +3271,7 @@ def converter_avulso(id):
         return redirect(url_for('clientes.avulsos'))
 
     # 3) reaponta os caminhos gravados (mesmas 7 tabelas da troca de número)
-    if cam_de:
-        _like = (cam_de.replace('\\', '\\\\')
-                 .replace('%', '\\%').replace('_', '\\_')) + '/%'
-        _corte = len(cam_de) + 1
-        _tot = 0
-        for _t, _c in (('nfse_capturadas', 'xml_path'),
-                       ('cte_documentos', 'xml_caminho'),
-                       ('dfe_documentos', 'xml_caminho'),
-                       ('dfe_eventos', 'xml_caminho'),
-                       ('nfe_importacoes', 'xml_caminho'),
-                       ('dfe_certificados', 'dropbox_path'),
-                       ('documentos', 'caminho_arquivo')):
-            _n = execute_query(
-                f'UPDATE {_t} SET {_c} = CONCAT(%s, SUBSTRING({_c}, %s)) '
-                f'WHERE {_c} LIKE %s', (cam_para, _corte, _like))
-            _tot += _n or 0
+    _tot = _reapontar_caminhos(cam_de, cam_para, id) if cam_de else 0
 
     if c.get('tipo_pessoa') == 'PJ':
         if request.form.get('aberta_pela_casa') and not c.get('aberta_pela_casa'):
@@ -3273,7 +3282,8 @@ def converter_avulso(id):
               registro_id=id,
               antes={'avulso': True, 'pasta': de},
               depois={'numero_cliente': numero, 'pasta': para,
-                      'dropbox': st, 'nome': c.get('nome_razao_social')})
+                      'dropbox': st, 'nome': c.get('nome_razao_social'),
+                      'caminhos_atualizados': _tot})
     flash(f'{c.get("nome_razao_social")} agora é o cliente {numero} — e tudo o '
           f'que já estava guardado foi junto.', 'success')
     return redirect(url_for('clientes.detalhes', id=id))

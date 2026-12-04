@@ -1347,9 +1347,10 @@ def capturar_cliente(cliente_id, dry_run=False, origem='manual',
     except CertificadoError as exc:
         return {'ok': False, 'erro': f'Falha ao decifrar a senha do certificado: {exc}'}
 
-    pfx_bytes = dropbox_sync._service.download_file(vinc['dropbox_path'])
+    pfx_bytes = DfeCertificado.baixar_pfx(cert_dono_id, vinc['dropbox_path'])
     if not pfx_bytes:
-        return {'ok': False, 'erro': 'Falha ao baixar o .pfx do Dropbox.'}
+        return {'ok': False, 'erro': 'Falha ao baixar o .pfx do Dropbox: não está no caminho '
+                                     'gravado nem na pasta atual da empresa.'}
     try:
         chave_priv, cert, cadeia = carregar_par_chave_cert(pfx_bytes, senha)
     except CertificadoError as exc:
@@ -1772,9 +1773,10 @@ def capturar_por_chave(cliente_id, chave, origem='manual'):
     except CertificadoError as exc:
         return {'ok': False, 'erro': f'Falha ao decifrar a senha do certificado: {exc}'}
 
-    pfx_bytes = dropbox_sync._service.download_file(vinc['dropbox_path'])
+    pfx_bytes = DfeCertificado.baixar_pfx(cert_dono_id, vinc['dropbox_path'])
     if not pfx_bytes:
-        return {'ok': False, 'erro': 'Falha ao baixar o .pfx do Dropbox.'}
+        return {'ok': False, 'erro': 'Falha ao baixar o .pfx do Dropbox: não está no caminho '
+                                     'gravado nem na pasta atual da empresa.'}
     try:
         chave_priv, cert, cadeia = carregar_par_chave_cert(pfx_bytes, senha)
     except CertificadoError as exc:

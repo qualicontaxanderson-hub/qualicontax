@@ -502,9 +502,10 @@ def _preparar(cliente_id, origem, dry_run=False, checar_cota=True):
     except CertificadoError as exc:
         return None, {'ok': False, 'erro': f'Falha ao decifrar a senha do certificado: {exc}'}
 
-    pfx_bytes = dropbox_sync._service.download_file(vinc['dropbox_path'])
+    pfx_bytes = DfeCertificado.baixar_pfx(dono_id, vinc['dropbox_path'])
     if not pfx_bytes:
-        return None, {'ok': False, 'erro': 'Falha ao baixar o .pfx do Dropbox.'}
+        return None, {'ok': False, 'erro': 'Falha ao baixar o .pfx do Dropbox: não está no '
+                                           'caminho gravado nem na pasta atual da empresa.'}
     try:
         chave_priv, cert, cadeia = carregar_par_chave_cert(pfx_bytes, senha)
     except CertificadoError as exc:

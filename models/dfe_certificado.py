@@ -63,6 +63,68 @@ class DfeCertificado:
         )
         return row['senha_cifrada'] if row else None
 
+    @staticmethod
+    def caminho_pela_pasta_atual(dono_id, dropbox_path):
+        """Onde o .pfx ESTARIA se a pasta da empresa seguir o cadastro de hoje:
+        ``EMPRESAS/{número} - {razão}/CERTIFICADO/{mesmo nome de arquivo}``.
+        None quando não dá para montar (sem cadastro ou sem nome de arquivo)."""
+        from utils import dropbox_sync
+        nome_arq = (dropbox_path or '').rsplit('/', 1)[-1]
+        c = execute_query('SELECT numero_cliente, nome_razao_social FROM clientes WHERE id = %s',
+                          (dono_id,), fetch=True, fetch_one=True)
+        if not c or not nome_arq:
+            return None
+        return dropbox_sync._service.pasta_cert_importados(
+            c.get('nome_razao_social') or '', c.get('numero_cliente')) + '/' + nome_arq
+
+    @staticmethod
+    def baixar_pfx(dono_id, dropbox_path):
+        """Bytes do .pfx do certificado do cliente ``dono_id``, ou None.
+
+        Tenta o caminho gravado. Se o Dropbox não tem o arquivo ali, monta o
+        caminho pela pasta ATUAL da empresa (``caminho_pela_pasta_atual``) e
+        tenta de novo; achando, CONSERTA ``dropbox_path`` no banco e deixa o
+        rastro na Auditoria. Dropbox fora do ar: as duas tentativas falham e
+        nada muda.
+
+        Por quê (04/12/2026): a FDF GESTAO (nº 5, antes SMART TRANSPORTES) foi
+        renomeada em 19/10; a pasta do Dropbox foi junto, mas o reaponte dos
+        caminhos não terminou e o certificado ficou apontando para a pasta
+        velha. Resultado: 46 dias sem captura de NF-e (1.103 falhas no log) e
+        três NFS-e recusadas por "falha ao baixar o .pfx" — com certificado
+        válido e a tela dizendo "ok". Todo mundo que abre um .pfx (captura de
+        NF-e, CT-e, NFS-e nacional e de São Paulo) passa por aqui.
+        """
+        from utils import dropbox_sync
+        svc = dropbox_sync._service
+        pfx = svc.download_file(dropbox_path) if dropbox_path else None
+        if pfx:
+            return pfx
+        novo = DfeCertificado.caminho_pela_pasta_atual(dono_id, dropbox_path)
+        if not novo or novo == dropbox_path:
+            return None
+        pfx = svc.download_file(novo)
+        if not pfx:
+            return None
+        execute_query('UPDATE dfe_certificados SET dropbox_path = %s '
+                      ' WHERE cliente_id = %s AND dropbox_path = %s',
+                      (novo, dono_id, dropbox_path))
+        try:
+            from utils.atividade import registrar_agente
+            vinc = execute_query('SELECT id FROM dfe_certificados WHERE cliente_id = %s',
+                                 (dono_id,), fetch=True, fetch_one=True) or {}
+            registrar_agente('escrita.reapontou_certificado', 'cadastros', None,
+                             'Sistema (certificado achado na pasta atual da empresa)',
+                             tabela='dfe_certificados', registro_id=vinc.get('id'),
+                             depois={'cliente_id': dono_id,
+                                     'pasta_antes': (dropbox_path or '').split('/CERTIFICADO/')[0].rsplit('/', 1)[-1],
+                                     'pasta_depois': novo.split('/CERTIFICADO/')[0].rsplit('/', 1)[-1],
+                                     'motivo': 'o .pfx não estava no caminho gravado; a pasta da '
+                                               'empresa mudou de nome e o caminho não acompanhou'})
+        except Exception:
+            pass
+        return pfx
+
     # ------------------------------------------------------------------ RAIZ
     # Matriz e filiais (14/10/2026): a SEFAZ aceita autenticar com o certificado
     # de QUALQUER CNPJ da mesma raiz (8 dígitos) e consultar o CNPJ da filial —
