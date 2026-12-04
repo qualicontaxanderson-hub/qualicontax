@@ -423,9 +423,16 @@
             {% else %}<input type="hidden" name="piscofins_cst" value="{{ cfg.piscofins_cst or '' }}">{% endif %}
             <div class="mc-kv"><label>IBS/CBS — CST</label><input type="text" name="ibscbs_cst" maxlength="3" value="{{ cfg.ibscbs_cst or '000' }}"></div>
             <div class="mc-kv"><label>Classificação (cClassTrib)</label><input type="text" name="ibscbs_cclasstrib" maxlength="10" value="{{ cfg.ibscbs_cclasstrib or '000001' }}"></div>
-            <div class="mc-kv"><label>Indicador da operação</label><input type="text" name="ibscbs_cind_op" maxlength="10" value="{{ cfg.ibscbs_cind_op or '100301' }}"></div>
-            {% if meta_item and (meta_item.indop or meta_item.cclasstrib) %}
-            <div class="mc-ajuda">Tabela oficial para este serviço: indicador {{ meta_item.indop or '—' }}, classificação {{ meta_item.cclasstrib or '—' }}. Confira antes de trocar.</div>
+            {% set indop_atual = (cfg.ibscbs_cind_op or '100301')|string %}
+            <div class="mc-kv"><label>Indicador da operação</label><select name="ibscbs_cind_op">
+                {% if indop_atual not in INDOP_NOMES %}<option value="{{ indop_atual }}" selected>{{ indop_atual }} — fora da tabela do governo</option>{% endif %}
+                {% for k, v in INDOP_NOMES.items() %}<option value="{{ k }}" {{ 'selected' if indop_atual == k }}>{{ k }} — {{ v }}</option>{% endfor %}</select></div>
+            {% if indop_atual in INDOP_IMOVEL %}
+            <div class="mc-ok warn"><i class="fas fa-triangle-exclamation"></i><span><b>Indicador de imóvel:</b> o governo exige os dados do imóvel na nota, e o sistema ainda não preenche isso — a nota voltaria recusada. Se o serviço não é sobre um imóvel, escolha <b>{{ nome_indop(indop_sugerido if indop_sugerido not in INDOP_IMOVEL else '100301') }}</b>.</span></div>
+            {% elif indop_sugerido and indop_sugerido != indop_atual %}
+            <div class="mc-ajuda">Para este serviço a tabela oficial indica <b>{{ nome_indop(indop_sugerido) }}</b>{% if meta_item and meta_item.cclasstrib %}, classificação {{ meta_item.cclasstrib }}{% endif %}. Confira antes de manter outro.</div>
+            {% elif meta_item and meta_item.cclasstrib %}
+            <div class="mc-ajuda">Tabela oficial para este serviço: classificação {{ meta_item.cclasstrib }}.</div>
             {% endif %}
             <div class="mc-kv"><label>Destinatário</label><select name="ibscbs_ind_dest">
                 {% for k, v in IND_DEST.items() %}<option value="{{ k }}" {{ 'selected' if (cfg.ibscbs_ind_dest or 0) == k }}>{{ v }}</option>{% endfor %}</select></div>

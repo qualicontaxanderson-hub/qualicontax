@@ -129,10 +129,65 @@ INDOP_EXIGE_ENDERECO = frozenset({
     '100301', '100302', '100401', '100501', '100502', '100601'})
 
 
+# Nomes dos indicadores de operação do Anexo C (os 26 que a validação da DPS aceita em
+# produção, regra E0901). Para a tela dizer "100301 — Demais serviços" em vez de só o número.
+INDOP_NOMES = {
+    '020101': 'Operação com bem imóvel (ou bem imaterial ligado a imóvel)',
+    '020201': 'Serviço feito fisicamente sobre bem imóvel (obra, reforma, limpeza do imóvel)',
+    '020301': 'Administração e intermediação de bens imóveis',
+    '030101': 'Serviço sobre a pessoa ou fruído presencialmente, no estabelecimento do prestador',
+    '030102': 'Serviço sobre a pessoa ou fruído presencialmente, no endereço do adquirente',
+    '030103': 'Serviço sobre a pessoa ou fruído presencialmente, no endereço do destinatário',
+    '030104': 'Serviço sobre a pessoa ou fruído presencialmente, em outro endereço',
+    '040101': 'Feiras, exposições, congressos, espetáculos e eventos',
+    '050101': 'Serviço físico sobre bem móvel, no estabelecimento do prestador',
+    '050102': 'Serviço físico sobre bem móvel, no endereço do adquirente',
+    '050103': 'Serviço físico sobre bem móvel, no endereço do destinatário',
+    '050104': 'Serviço físico sobre bem móvel, em outro endereço',
+    '050201': 'Serviços portuários',
+    '060101': 'Transporte de passageiros',
+    '070101': 'Transporte de carga (entrega no endereço informado)',
+    '070102': 'Transporte de carga (retirada do bem)',
+    '080101': 'Exploração de via (pedágio)',
+    '100101': 'Cessão de espaço para publicidade, onerosa',
+    '100102': 'Cessão de espaço para publicidade, onerosa, adquirente não residente',
+    '100201': 'Cessão de espaço para publicidade, não onerosa',
+    '100301': 'Demais serviços, onerosos (o comum: contabilidade, consultoria, administração…)',
+    '100302': 'Demais serviços, onerosos, adquirente não residente no País',
+    '100401': 'Demais serviços, não onerosos',
+    '100501': 'Demais bens, onerosos',
+    '100502': 'Demais bens, onerosos, adquirente não residente no País',
+    '100601': 'Demais bens, não onerosos',
+}
+
+# Indicadores de IMÓVEL: com eles o governo exige o grupo "imóvel" na DPS (regra E0932) —
+# inscrição imobiliária, endereço do imóvel. O sistema ainda não preenche esse grupo, então
+# uma nota com estes indicadores volta recusada SEMPRE, gastando um número da série
+# (04/12/2026, FDF GESTAO nº 5: notas 4 e 5 da série 2 recusadas).
+INDOP_IMOVEL = frozenset({'020101', '020102', '020201', '020202', '020301', '020401'})
+
+# Itens em que o Anexo VIII aponta um indicador de imóvel mas o serviço é "em geral":
+# 10.05 (agenciamento/intermediação de bens móveis OU imóveis) e 17.12 (administração em geral,
+# inclusive de bens e negócios de terceiros). Só é imóvel quando for imóvel — e aí o grupo do
+# imóvel seria obrigatório. A sugestão fica no 100301 (demais serviços), que a tabela também aceita.
+_ITENS_IMOVEL_OPCIONAL = frozenset({'1005', '1712'})
+
+
+def nome_indop(codigo):
+    """'100301 — Demais serviços, onerosos (…)'; código fora da tabela volta só o número."""
+    c = _dig(codigo).zfill(6) if _dig(codigo) else ''
+    return f'{c} — {INDOP_NOMES[c]}' if c in INDOP_NOMES else (c or '—')
+
+
 def indop_sugerido(ctrib, padrao='100301'):
     """O indicador de operação que o Anexo VIII dá para o item do serviço (ex.: 11.01
-    estacionamento → 050101 "serviço sobre bem móvel no estabelecimento do fornecedor")."""
-    return _dig(meta_do_item(ctrib).get('indop') or '') or padrao
+    estacionamento → 050101 "serviço sobre bem móvel no estabelecimento do fornecedor").
+    Para os itens de ``_ITENS_IMOVEL_OPCIONAL`` devolve 100301 (ver comentário acima)."""
+    item = _dig(ctrib).zfill(6)[:4]
+    sug = _dig(meta_do_item(ctrib).get('indop') or '')
+    if item in _ITENS_IMOVEL_OPCIONAL and sug in INDOP_IMOVEL:
+        return '100301'
+    return sug or padrao
 
 
 def eh_mercadoria(cnae):

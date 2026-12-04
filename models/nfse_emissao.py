@@ -147,6 +147,7 @@ class NfseConfig:
         if not limpos:
             return False
         atual = NfseConfig.get(empresa_id)
+        limpos.update(indop_ao_trocar_servico(atual or {}, limpos))
         if atual:
             sets = ', '.join(f'{k} = %s' for k in limpos)
             # Mudou algo numa empresa LIBERADA? A liberação cai: o Fiscal confere de novo
@@ -550,6 +551,28 @@ def empresa_da_matriz(cliente_id):
     }
 
 
+def indop_ao_trocar_servico(atual, limpos):
+    """Trocou o serviço (cod_trib_nac) e não digitou outro indicador? O indicador segue o
+    serviço novo. Devolve ``{'ibscbs_cind_op': novo}`` ou ``{}``.
+
+    Caso de 04/12/2026 (FDF GESTAO nº 5): o primeiro preenchimento sugeriu o item 10.05 e o
+    indicador 020301 (intermediação de IMÓVEL); o Henrique trocou o serviço para 17.02 e o
+    indicador ficou — campo livre, ninguém sabia o que era. Duas notas recusadas (E0932).
+    A regra só mexe quando a pessoa NÃO escolheu um indicador diferente do que estava: quem
+    digitou de propósito mantém o seu.
+    """
+    from utils.nfse_servicos import indop_sugerido
+    novo_ctrib = _dig(limpos.get('cod_trib_nac') or '')
+    velho_ctrib = _dig(atual.get('cod_trib_nac') or '')
+    if 'cod_trib_nac' not in limpos or not novo_ctrib or novo_ctrib == velho_ctrib:
+        return {}
+    enviado = _dig(limpos.get('ibscbs_cind_op') or '') if 'ibscbs_cind_op' in limpos else None
+    antes = _dig(atual.get('ibscbs_cind_op') or '')
+    if enviado not in (None, '', antes):
+        return {}                                   # escolheu outro de propósito: respeita
+    return {'ibscbs_cind_op': indop_sugerido(novo_ctrib)}
+
+
 def sugestao_da_matriz(emp):
     """Primeiro preenchimento: o que dá para tirar do cadastro (regime, município, IM,
     e-mail) + o padrão da reforma que domina as notas (CST 000 / 000001 / 100301)."""
@@ -872,6 +895,8 @@ def contexto_da_matriz(cliente_id, emp=None):
         'nbs_opcoes': S.nbs_sugeridas(ctrib) if ctrib else [],
         'meta_item': S.meta_do_item(ctrib) if ctrib else {},
         'fmt_nbs': S.fmt_nbs,
+        'INDOP_NOMES': S.INDOP_NOMES, 'INDOP_IMOVEL': S.INDOP_IMOVEL, 'nome_indop': S.nome_indop,
+        'indop_sugerido': S.indop_sugerido(ctrib) if ctrib else '100301',
         # numeração (17/11/2026): o que o governo já mostra e o que ainda pode ser corrigido
         'capturadas_series': (cap := numeracao_capturada(emp['documento'])),
         'serie_sugerida': serie_sugerida(cap),

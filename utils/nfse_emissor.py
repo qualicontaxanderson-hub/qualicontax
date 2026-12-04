@@ -294,6 +294,17 @@ def emitir(pedido: Pedido, cfg: dict, usuario_id=None) -> dict:
         raise PedidoInvalido('Falta o endereço do webservice da prefeitura (ISSWeb) na configuração.')
     if emissor in ('nacional', 'fiorilli') and len(pedido.cod_trib_nac) != 6:
         raise PedidoInvalido('Código de tributação nacional precisa ter 6 dígitos (ex.: 171901).')
+    # Regra E0932 (04/12/2026, FDF GESTAO nº 5: notas 4 e 5 recusadas): indicador de IMÓVEL
+    # exige o grupo do imóvel na DPS, que o sistema não preenche. Barrar aqui não gasta número.
+    from utils.nfse_servicos import INDOP_IMOVEL, nome_indop, indop_sugerido
+    if emissor == 'nacional' and pedido.ibscbs_cind_op in INDOP_IMOVEL:
+        sug = indop_sugerido(pedido.cod_trib_nac)
+        sug = sug if sug not in INDOP_IMOVEL else '100301'
+        raise PedidoInvalido(
+            f'O indicador da operação {nome_indop(pedido.ibscbs_cind_op)} exige os dados do imóvel '
+            f'na nota, e o sistema ainda não preenche esse grupo: o governo recusaria a nota. '
+            f'Se o serviço não é sobre um imóvel, troque o indicador para {nome_indop(sug)} em '
+            f'Configuração fiscal › Serviço › Avançado e emita de novo. Nenhum número da série foi gasto.')
 
     cert = adn.resolver_certificado(pedido.empresa_id)      # SemCertificado se não houver
     dps_json = _pedido_json(pedido)
