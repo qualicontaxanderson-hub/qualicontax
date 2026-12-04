@@ -198,6 +198,33 @@ def _boletos_dos_titulos(ids):
     return out
 
 
+_PROV = {'efi': 'Efí', 'bradesco': 'Bradesco', 'cora': 'Cora'}
+
+
+def _bancos_dos_titulos(ids):
+    """{titulo_id: 'Efí'|'Bradesco'|'Cora'} pelo boleto mais novo do título (sem contar erro/cancelado/rascunho)."""
+    ids = [i for i in set(ids) if i]
+    if not ids:
+        return {}
+    out = {}
+    for r in q(f"""SELECT titulo_id, provedor FROM fin_boletos
+                    WHERE titulo_id IN ({','.join(['%s'] * len(ids))}) AND situacao NOT IN ('erro', 'canceled', 'rascunho')
+                    ORDER BY id""", tuple(ids), fetch=True) or []:
+        out[r['titulo_id']] = _PROV.get((r['provedor'] or '').lower(), (r['provedor'] or '').title())
+    return out
+
+
+def por_banco(pares):
+    """04/12/2026 — Anderson: "na frente do total do dia aparecer o símbolo do banco e o valor".
+    pares = [(banco, valor)]; banco vazio vira 'Sem banco'. Maior valor primeiro."""
+    soma, n = defaultdict(float), defaultdict(int)
+    for b, v in pares:
+        b = b or ''
+        soma[b] += float(v or 0)
+        n[b] += 1
+    return [{'banco': b, 'tot': brl(soma[b]), 'n': n[b]} for b in sorted(soma, key=lambda k: (k == '', -soma[k]))]
+
+
 def _marcas(t, grupos, bols):
     """Os dados do filtro de um título (vão nos data-* do cartão)."""
     return {'grupos': grupos.get(t.get('cliente_id'), []), 'serv': _servico(t),
@@ -354,7 +381,8 @@ def montar(empresa_ids=None, mes=None, per=None):
                             'auto': _auto(b), 'app': _no_app(b), 'com_credito': b.get('lancamento_id') in dup_lancs,
                             'banco': _banco_baixa(b), **mk})
         rec_g.append({'data': dt, 'sub': sub, 'tot': brl(sum(b['v'] for b in por_dia[d])),
-                      'n': len(por_dia[d]), 'itens': itens_d})
+                      'n': len(por_dia[d]), 'itens': itens_d,
+                      'bancos': por_banco([(i.get('banco'), i['v']) for i in itens_d])})
     rec = rec + dups                       # o total e a contagem do Recebido levam o crédito em duplicidade
 
     # ── Em aberto ──────────────────────────────────────────────────
@@ -372,6 +400,7 @@ def montar(empresa_ids=None, mes=None, per=None):
                  ORDER BY t.vencimento, t.id""", tuple(ep), fetch=True) or []
     abe_grupos = _grupos_dos_clientes([t['cliente_id'] for t in abe])
     abe_bols = _boletos_dos_titulos([t['id'] for t in abe])
+    abe_bcos = _bancos_dos_titulos([t['id'] for t in abe])
 
     def item(t):
         tag, cls = _status(t['vencimento'], hoje)
@@ -380,7 +409,7 @@ def montar(empresa_ids=None, mes=None, per=None):
         return {'id': t['id'], **mk, 'num': t['numero_cliente'] or '—', 'nome': _nome(t['contraparte_nome']),
                 'nome_full': t['contraparte_nome'] or '', 'doc': _digitos(t['contraparte_doc']),
                 'valor': brl(t['v']), 'saldo': '%.2f' % float(t['v']), 'desc': _desc(t),
-                'descricao': t['descricao'] or '', 'tag': tag, 'cls': cls,
+                'descricao': t['descricao'] or '', 'tag': tag, 'cls': cls, 'bco': abe_bcos.get(t['id'], ''),
                 'venc': t['vencimento'].isoformat(), 'cliente_id': t['cliente_id'],
                 'prog': 'v' if t['prog_variavel'] else ('f' if t['programacao_id'] else ''),
                 'cancelavel': t['status'] == 'aberto' and not t['valor_baixado'],
@@ -449,7 +478,8 @@ def montar(empresa_ids=None, mes=None, per=None):
         for i in por_venc[v]:
             i['per'] = faixa
         abe_g.append({'data': dt, 'sub': sub, 'n': len(por_venc[v]), 'hoje': d == hoje, '_mes': (d.year, d.month),
-                      'tot': brl(sum(float(i['saldo']) for i in por_venc[v])), 'itens': por_venc[v]})
+                      'tot': brl(sum(float(i['saldo']) for i in por_venc[v])), 'itens': por_venc[v],
+                      'bancos': por_banco([(i['bco'], i['saldo']) for i in por_venc[v]])})
     _faixas_de_mes(abe_g)
     abe_f = [('todos', 'Todos', len(itens)),
              ('sem', 'Esta semana', sum(1 for i in itens if i['per'] == 'sem')),
@@ -476,6 +506,7 @@ def montar(empresa_ids=None, mes=None, per=None):
     _faixas_de_mes(atr_g)
     for g in atr_g:
         g['tot'] = brl(g.pop('v'))
+        g['bancos'] = por_banco([(i['bco'], i['saldo']) for i in g['itens']])
     atr_f = [('todos', 'Todos', len(atr_i)),
              ('a30', 'Até 30 dias', sum(1 for i in atr_i if i['faixa'] == 'a30')),
              ('a90', '31 a 90 dias', sum(1 for i in atr_i if i['faixa'] == 'a90')),
@@ -518,6 +549,7 @@ def montar(empresa_ids=None, mes=None, per=None):
         abe_cli=len({i['cliente_id'] or i['nome_full'] for i in itens}),
         atr=atr_g, atr_f=atr_f, atr_tot=brl(sum(float(i['saldo']) for i in atr_i)), atr_n=len(atr_i),
         ina=ina, ina_tot=brl(sum(x['v'] for x in ina)), ina_cli=len(ina),
+        ina_bancos=por_banco([(i['bco'], i['saldo']) for x in ina for i in x['titulos']]),
         perd=perd, perd_tot=brl(sum(x['v'] for x in perd)), perd_n=len(perd),
         canc=canc, canc_tot=brl(sum(x['v'] for x in canc)), canc_n=len(canc),
         ac=ac, ac_tot=ac_tot, ac_n=len(ac), ac_sub=ac_sub,

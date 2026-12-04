@@ -280,6 +280,14 @@ a.tx-c { text-decoration:none; color:inherit; }
                            border-radius:99px; padding:4px 14px; font-size:13px; font-weight:600; color:var(--sec-e); }
 .tx-painel .tx-dia small b { font-size:18px; font-weight:800; letter-spacing:-.01em; }
 .tx-painel .tx-dia span { order:3; min-width:20px; }
+.tx-bcos { order:2; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.tx-bco-p { display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--linha); border-radius:99px; padding:3px 11px 3px 4px;
+            font-size:13px; color:var(--tinta); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tx-bco-p img { border-radius:99px; }
+.tx-bco-p em { font-style:normal; font-size:11.5px; color:#94a3b8; padding-left:6px; }
+.tx-bco-p b { font-weight:800; }
+.tx-c-dir { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+.tx-ina-bcos { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 2px 12px; font-size:12.5px; color:var(--mudo); font-weight:600; }
 
 .tx-ok   { --cor:#16a34a; --cor-e:#166534; --cor-f:#ecfdf3; --cor-b:#c9f0d7; }
 .tx-hoje { --cor:#2563eb; --cor-e:#1e40af; --cor-f:#eff4ff; --cor-b:#cfdefd; }
@@ -752,14 +760,18 @@ a.tx-c { text-decoration:none; color:inherit; }
            data-tid="{{ t.id }}" data-g="{{ t.grupos | join('|') }}" data-s="{{ t.serv }}" data-k="{{ t.comp }}" data-b="{{ t.bol }}" data-v="{{ t.saldo }}">
         <div class="tx-c-top"><span class="tx-c-num">{{ t.num }}</span><span class="tx-c-nome" title="{{ t.nome_full }}">{{ t.nome }}</span></div>
         <div class="tx-c-meio"><div><div class="tx-c-val">{{ t.valor }}</div><div class="tx-c-desc">{{ t.desc }}</div></div>
-          {% if atrasado %}<span class="tx-c-st" title="Venceu em {{ t.venc[8:10] }}/{{ t.venc[5:7] }}/{{ t.venc[:4] }}">há {{ t.dias }} dia{{ 's' if t.dias != 1 }}</span>{% endif %}</div>
+          <div class="tx-c-dir">{% if atrasado %}<span class="tx-c-st" title="Venceu em {{ t.venc[8:10] }}/{{ t.venc[5:7] }}/{{ t.venc[:4] }}">há {{ t.dias }} dia{{ 's' if t.dias != 1 }}</span>{% endif %}
+          {% if t.bco %}<span class="tx-c-st tx-c-bco" title="Boleto do {{ t.bco }}">{{ logo_banco(t.bco, '#94a3b8', 22, t.bco) }}</span>{% endif %}</div></div>
       </div>
 {% endmacro %}
 {% macro cab(g, palavra, sem_tot=False) %}
     {# sem_tot (01/12/2026): A vencer para quem não vê os totais — só a contagem, sem a soma #}
     {% if g.mes %}<div class="tx-mesb" data-mes="{{ g.mes.k }}"><b>{{ g.mes.rot }}</b><span></span><small>{% if not sem_tot %}<b>{{ g.mes.tot }}</b> · {% endif %}{{ g.mes.n }} {{ palavra }}{{ 's' if g.mes.n != 1 }} no mês</small></div>{% endif %}
-    <div class="tx-dia{{ ' tx-dia-hoje' if g.hoje }}" data-sec><div class="tx-data"><b>{{ g.data }}</b><em>{{ g.sub }}</em></div><span></span><small>{% if not sem_tot %}<b>{{ g.tot }}</b> · {% endif %}{{ g.n }} {{ palavra }}{{ 's' if g.n != 1 }}</small></div>
+    <div class="tx-dia{{ ' tx-dia-hoje' if g.hoje }}" data-sec><div class="tx-data"><b>{{ g.data }}</b><em>{{ g.sub }}</em></div><span></span><small>{% if not sem_tot %}<b>{{ g.tot }}</b> · {% endif %}{{ g.n }} {{ palavra }}{{ 's' if g.n != 1 }}</small>{% if not sem_tot and g.bancos %}{{ bancos_linha(g.bancos, 'manual' if palavra == 'pagamento' else 'sem boleto') }}{% endif %}</div>
 {% endmacro %}
+{# 04/12/2026 — Anderson: "na frente do total aparecer o símbolo do banco e o valor": quanto do dia é de cada banco
+   (Recebido: onde o dinheiro entrou; nas outras abas: o banco do boleto) #}
+{% macro bancos_linha(bs, sem='sem boleto') %}<div class="tx-bcos">{% for b in bs %}<div class="tx-bco-p" title="{{ b.banco or 'Sem banco' }} · {{ b.n }} {{ 'item' if b.n == 1 else 'itens' }}">{% if b.banco %}{{ logo_banco(b.banco, '#94a3b8', 22, b.banco) }}{% else %}<em>{{ sem }}</em>{% endif %}<b>{{ b.tot }}</b></div>{% endfor %}</div>{% endmacro %}
   <div class="tx-abas{{ '' if ve_rec else ' seis' }}">
     {# 27/11/2026 — Anderson (acesso da Alessandra): Recebido só para quem tem "ver Recebido, A receber e as contas a pagar".
        01/12/2026 — "libere o A vencer para a Alessandra, mas não mostre os totais a vencer": a aba A receber aparece
@@ -896,6 +908,7 @@ a.tx-c { text-decoration:none; color:inherit; }
       <div class="tx-busca"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="Cliente, número ou CNPJ"></div>
     </div>
     {% if m.ina %}
+    {% if m.ina_bancos %}<div class="tx-ina-bcos">Por banco do boleto {{ bancos_linha(m.ina_bancos) }}</div>{% endif %}
     <div class="tx-grade tx-g-ina">
       {% for t in m.ina %}
       <div class="tx-c tx-ina" data-busca="{{ t.num }} {{ t.nome_full }} {{ t.doc }}" data-o-v="{{ '%.2f'|format(t.v) }}" data-o-q="{{ t.qtd }}" data-o-a="{{ t.antigo }}"
