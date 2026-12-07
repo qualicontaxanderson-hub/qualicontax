@@ -1010,7 +1010,7 @@ a.tx-c { text-decoration:none; color:inherit; }
       <div class="tx-c tx-canc" data-busca="{{ t.num }} {{ t.nome_full }} {{ t.doc }}" title="Clique para ver a cobrança" data-tid="{{ t.id }}"
            data-g="{{ t.grupos | join('|') }}" data-s="{{ t.serv }}" data-k="{{ t.comp }}" data-b="{{ t.bol }}" data-v="{{ '%.2f'|format(t.v) }}">
         <div class="tx-c-top"><span class="tx-c-num">{{ t.num }}</span><span class="tx-c-nome" title="{{ t.nome_full }}">{{ t.nome }}</span></div>
-        <div class="tx-c-meio"><div><div class="tx-c-val">{{ t.valor }}</div><div class="tx-c-desc">{{ t.desc }} · vencia {{ t.venc }}</div></div><span class="tx-c-st"><i class="fas fa-ban"></i> cancelado</span></div>
+        <div class="tx-c-meio"><div><div class="tx-c-val">{{ t.valor }}</div><div class="tx-c-desc">{{ t.desc }} · vencia {{ t.venc }}</div></div><div class="tx-c-dir"><span class="tx-c-st"><i class="fas fa-ban"></i> cancelado</span>{% if t.bco %}<span class="tx-c-st tx-c-bco" title="Boleto {{ t.bco }} nº {{ t.boleto_id }} (cancelado no banco)">{{ logo_banco(t.bco, '#94a3b8', 22, t.bco) }}</span>{% endif %}</div></div>
         <div class="tx-motivo"><i class="fas fa-quote-left"></i>{{ t.motivo }}</div>
         <div class="tx-quem">{% if t.quando %}cancelado em {{ t.quando }}{% if t.por %} por {{ t.por }}{% endif %}{% else %}sem registro de quem cancelou{% endif %}{% if t.orcamento_id %} · <a href="{{ url_for('comercial.orcamentos', abrir=t.orcamento_id) }}" onclick="event.stopPropagation()" style="color:#6d28d9; font-weight:700">ver o orçamento</a>{% endif %}</div>
       </div>

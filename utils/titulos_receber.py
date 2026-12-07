@@ -4,6 +4,7 @@ Recebido (baixas do mês), A receber (em aberto, menos inadimplentes) e
 Inadimplentes (cliente com 2 ou mais títulos vencidos). Só leitura: a baixa
 continua indo por registrar_baixa() nas rotas de sempre.
 """
+import json
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -198,7 +199,7 @@ def _boletos_dos_titulos(ids):
     return out
 
 
-_PROV = {'efi': 'Efí', 'bradesco': 'Bradesco', 'cora': 'Cora'}
+_PROV = {'efi': 'Efí', 'bradesco': 'Bradesco', 'cora': 'Cora', 'sicredi': 'Sicredi'}
 
 
 def _bancos_dos_titulos(ids):
@@ -579,6 +580,27 @@ def cancelados(ec='', ep=(), hoje=None, per=None):
         for lg in q("""SELECT registro_id, usuario_nome, data_hora FROM logs_sistema WHERE acao = 'escrita.cancelou_boleto' AND tabela_afetada = 'fin_boletos'
                          AND registro_id IN (%s) ORDER BY id""" % ','.join(str(b) for b in bids), fetch=True) or []:
             quem[int(lg['registro_id'])] = lg
+    # 05/12/2026 — Anderson: "nas cobranças temos que ter a opção de consultar os boletos cancelados para não perdermos a
+    # mão". Título cancelado pela tela (ou pelo fim do contrato) traz o MOTIVO e quem, do registro do próprio título.
+    tids = ','.join(str(int(t['id'])) for t in rows)
+    por_tit = {}
+    # 07/12: o encerramento do contrato grava escrita.cancelou_cobranca_apos_fim (com o motivo; os de antes, só o fim).
+    for lg in q("SELECT registro_id, usuario_nome, data_hora, dados_novos FROM logs_sistema"
+                " WHERE acao IN ('escrita.cancelou_titulo', 'escrita.cancelou_cobranca_apos_fim')"
+                " AND tabela_afetada = 'fin_titulos' AND registro_id IN (%s) ORDER BY id" % tids, fetch=True) or []:
+        try:
+            d = json.loads(lg.get('dados_novos') or '{}') or {}
+        except (ValueError, TypeError):
+            d = {}
+        lg['motivo'] = d.get('motivo') or ''
+        if not lg['motivo'] and d.get('fim'):
+            try:
+                lg['motivo'] = 'Contrato de honorários encerrado em %s (cobrança de depois do fim).' % date.fromisoformat(d['fim']).strftime('%d/%m/%Y')
+            except ValueError:
+                pass
+        por_tit[int(lg['registro_id'])] = lg
+    provs = {r['titulo_id']: r['provedor'] for r in q(
+        'SELECT titulo_id, provedor FROM fin_boletos WHERE titulo_id IN (%s) ORDER BY id' % tids, fetch=True) or []}
     out = []
     grupos = _grupos_dos_clientes([t['cliente_id'] for t in rows])
     bols = _boletos_dos_titulos([t['id'] for t in rows])
@@ -589,13 +611,16 @@ def cancelados(ec='', ep=(), hoje=None, per=None):
             if not (per[0] <= v <= per[1]):
                 continue
         lg = quem.get(int(t['boleto_id'])) if t['boleto_id'] else None
+        lt = por_tit.get(int(t['id']))
+        lg = lt if (lt and (lt['motivo'] or not lg)) else lg
         quando = (lg['data_hora'] if lg else t['boleto_em'])
         out.append({'id': t['id'], **_marcas(t, grupos, bols),
                     'num': t['numero_cliente'] or '—', 'nome': _nome(t['contraparte_nome']),
                     'nome_full': t['contraparte_nome'] or '', 'doc': _digitos(t['contraparte_doc']),
                     'cliente_id': t['cliente_id'], 'v': float(t['v']), 'valor': brl(t['v']), 'desc': _desc(t),
                     'venc': t['vencimento'].strftime('%d/%m/%Y'),
-                    'motivo': ('Boleto nº %s cancelado no banco; o título a receber foi cancelado junto.' % t['boleto_id']) if t['boleto_id'] else 'Título cancelado.',
+                    'motivo': ((lt or {}).get('motivo') or (('Boleto nº %s cancelado no banco; o título a receber foi cancelado junto.' % t['boleto_id']) if t['boleto_id'] else 'Título cancelado.')),
+                    'boleto_id': t['boleto_id'], 'bco': _PROV.get((provs.get(t['id']) or '').lower(), ''),
                     'quando': quando.strftime('%d/%m/%Y %H:%M') if quando else '', 'por': ((lg or {}).get('usuario_nome') or '').split(' ')[0],
                     'orcamento_id': t['orcamento_id']})
     return out

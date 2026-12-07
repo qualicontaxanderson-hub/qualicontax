@@ -567,6 +567,8 @@ def honorarios_cancelar_cobrancas(cid):
         flash('Marque ao menos uma cobrança para cancelar, ou use "Deixar como está".', 'warning')
         return redirect(url_for('financeiro.honorarios', aba='enc', enc=cid))
     oferecidas = {t['id']: t for t in FinContrato.cobrancas_apos_fim(c) if t['pode_cancelar']}
+    # 07/12 — o motivo vai para a Auditoria e aparece em Cobranças › Cancelados
+    motivo = (request.form.get('motivo') or '').strip()[:200] or 'Contrato de honorários encerrado em %s' % c['fim'].strftime('%d/%m/%Y')
     feitas, falhas, com_nota = [], [], []
     for tid in sorted(ids):
         t = oferecidas.get(tid)
@@ -575,7 +577,7 @@ def honorarios_cancelar_cobrancas(cid):
         ok, r = cancelar_cobranca(tid)
         registrar('escrita.cancelou_cobranca_apos_fim' if ok else 'escrita.falhou_cancelar_cobranca_apos_fim', 'financeiro',
                   tabela='fin_titulos', registro_id=tid, antes={'status': 'aberto'},
-                  depois=dict(r, contrato_id=cid, fim=str(c['fim']), empresa=c['nome_razao_social'], posterior=t['posterior']))
+                  depois=dict(r, motivo=motivo, contrato_id=cid, fim=str(c['fim']), empresa=c['nome_razao_social'], posterior=t['posterior']))
         rot = 'competência %s · R$ %s%s' % (t['competencia'].strftime('%m/%Y') if t['competencia'] else '—', _brl(t['valor']),
                                             (' · boleto %s (%s)' % (r['numero'], r['banco'])) if r.get('numero') else '')
         if ok:

@@ -12,11 +12,20 @@ import logging
 
 from models.fin_cobranca import FinBoleto, FinCobrancaConta
 from models.fin_titulo import FinTitulo
-from utils import bradesco_boletos, cora_boletos, sicredi_boletos
+from utils import bradesco_boletos, cora_boletos
 from utils.integrations.bradesco.client import BradescoErro
 from utils.integrations.cora.client import CoraErro
 from utils.integrations.efi.client import EfiErro
-from utils.integrations.sicredi.client import SicrediErro
+# 07/12/2026: a integração do Sicredi ainda não foi publicada (utils/sicredi_boletos.py só existe no PC). Importar direto
+# derrubava o "Cancelar as marcadas" do encerramento do contrato com ImportError. Enquanto não sobe, boleto Sicredi não existe.
+try:
+    from utils import sicredi_boletos
+    from utils.integrations.sicredi.client import SicrediErro
+except ImportError:
+    sicredi_boletos = None
+
+    class SicrediErro(Exception):
+        pass
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +41,8 @@ def cancelar_no_banco(b):
     elif b['provedor'] == 'cora':
         cora_boletos.cancelar(b)
     elif b['provedor'] == 'sicredi':
+        if sicredi_boletos is None:
+            raise ValueError('a integração do Sicredi não está instalada')
         sicredi_boletos.cancelar(b)
     else:
         efi, _ = FinCobrancaConta.cliente_efi(b['conta_cobranca_id'])
