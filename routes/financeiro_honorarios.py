@@ -233,7 +233,12 @@ def honorarios():
     encerrados = sorted([c for c in contratos if c['situacao'] == 'ENCERRADO'], key=lambda c: c.get('fim') or date.min, reverse=True)
     contratos = [c for c in contratos if c['situacao'] == 'ATIVO']
     # 07/12/2026: cada encerrado diz quantas cobranças saíram para depois do fim; ?enc=<id> abre a caixa para cancelá-las
-    cob_pos = {c['id']: FinContrato.cobrancas_apos_fim(c) for c in encerrados} if aba == 'enc' else {}
+    cob_pos = {c['id']: FinContrato.cobrancas_apos_fim(c) for c in encerrados} if aba in ('enc', 'com') else {}
+    # 07/12/2026 — Anderson: "nos honorários mesmo quando consultar o nome, se estiver cancelado aparecer junto com os ativos,
+    # e se quiser consultar todos os cancelados temos que ter eles num filtro": Com honorários lista ativos E encerrados
+    # (na ordem do número), com o filtro Todos / Ativos / Encerrados na barra. A aba Encerrados continua para o atalho.
+    ids_enc = {c['id'] for c in encerrados}
+    lista_com = [c for c in FinContrato.listar(busca=busca) if c['situacao'] == 'ATIVO' or c['id'] in ids_enc] if aba == 'com' else []
     enc_id = request.args.get('enc', type=int)
     enc_c = (next((c for c in encerrados if c['id'] == enc_id), None) or FinContrato.get(enc_id)) if enc_id else None
     enc_cob = (cob_pos.get(enc_id) if enc_id in cob_pos else FinContrato.cobrancas_apos_fim(enc_c)) if enc_c else []
@@ -243,7 +248,7 @@ def honorarios():
             WHERE v.usado_em IS NULL AND v.expira_em > NOW() ORDER BY v.id DESC""", fetch=True) or []
     return render_template('financeiro/honorarios.html', modo='admin', aba=aba, busca=busca, contratos=contratos, sem_contrato=sem,
                            pendentes=pendentes, encerrados=encerrados, convites=convites, pessoas=ClienteResponsavel.usuarios_disponiveis(),
-                           cob_pos=cob_pos, enc_c=enc_c, enc_cob=enc_cob,
+                           cob_pos=cob_pos, enc_c=enc_c, enc_cob=enc_cob, lista_com=lista_com,
                            resumo=FinContrato.resumo(), servicos=_servicos(), grupos=_grupos(), DECIMO_TIPOS=DECIMO_TIPOS, DECIMO_INICIOS=DECIMO_INICIOS,
                            REAJUSTE_TIPOS=REAJUSTE_TIPOS, hoje=date.today(), SERVICO_HONORARIOS=SERVICO_HONORARIOS,
                            bancos=_bancos_cobranca())
