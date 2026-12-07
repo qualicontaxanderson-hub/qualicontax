@@ -595,6 +595,9 @@ def processar_lancamentos(dados, empresa_id, arquivo, usuario_id=None, origem='o
             completados = {(f['data'], str(f['valor']), f.get('documento'), f['descricao']) for f in feitos}
             novos = [(h, l) for h, l in novos
                      if (l['data'], str(l['valor']), l.get('documento'), l['descricao']) not in completados]
+            # o nome chegou: a linha que esperava ("Aguardando Bradesco informar") passa pelas memorizações agora
+            if feitos and classificar:
+                ExtratoMemorizacao.aplicar_em_ids([f['id'] for f in feitos])
         except Exception:
             logger.exception('[extrato] completar a descrição do Bradesco falhou (segue).')
     # Sem FITID, o que resta é data + valor — e é assim que o PDF e a planilha

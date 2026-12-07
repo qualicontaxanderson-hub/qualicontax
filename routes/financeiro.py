@@ -2095,7 +2095,7 @@ def extrato_classificar(lanc_id):
     # sozinha. Recusar aqui, e não avisar, é o ponto — classificar um lado só
     # conta o mesmo dinheiro duas vezes, e foi o que o Anderson viu inflar os
     # cartões em R$ 1,9 milhão.
-    trava = motivo_trava(lanc)
+    trava = motivo_trava(lanc) or ExtratoLancamento.aguardando_nome(lanc)
     if trava:
         flash(trava, 'warning')
         return _volta_extrato()
@@ -2552,9 +2552,16 @@ def extrato_lote():
     from utils.extrato_par import ESTADOS_TRAVA
     ids_travados = {l['id'] for l in lancs
                     if (l.get('par_estado') or '') in ESTADOS_TRAVA}
+    # Boleto pago pelo Bradesco ainda sem o favorecido: espera o nome (07/12/2026).
+    ids_aguardando = {l['id'] for l in lancs
+                      if l['id'] not in ids_travados and ExtratoLancamento.aguardando_nome(l)}
+    if ids_aguardando:
+        n = len(ids_aguardando)
+        flash(f'{n} da seleção {"está" if n == 1 else "estão"} aguardando o Bradesco informar quem recebeu '
+              f'o boleto e {"ficou" if n == 1 else "ficaram"} de fora: o nome chega amanhã.', 'warning')
     livres = [l for l in lancs
-              if not l['categoria_id'] and l['id'] not in ids_travados]
-    pulados = len(lancs) - len(livres) - len(ids_travados)
+              if not l['categoria_id'] and l['id'] not in ids_travados and l['id'] not in ids_aguardando]
+    pulados = len(lancs) - len(livres) - len(ids_travados) - len(ids_aguardando)
     if ids_travados:
         n = len(ids_travados)
         flash(f'{n} da seleção {"é" if n == 1 else "são"} ponta de '

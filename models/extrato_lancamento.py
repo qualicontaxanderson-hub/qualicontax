@@ -444,7 +444,40 @@ class ExtratoLancamento:
         # emprestimo: nao ha outra parte — e o proprio banco (a tela diz
         # "lancamento do proprio banco" em vez de "o banco nao disse quem").
         proprio = bool(re.match(r'^(TARIFA|CESTA|APLIC|APL\.|RESG|RENTAB|ENCARGO|PARCELA OPER|IOF|JUROS|CREDITO JUROS|REND)', d, re.I))
-        return {'doc': '', 'nome': '', 'antes': d, 'depois': '', 'proprio': proprio}
+        # Boleto pago pelo Bradesco sem o favorecido: o banco so escreve o
+        # nome no dia seguinte, quando fecha o dia (07/12/2026). A tela diz
+        # "Aguardando Bradesco informar" enquanto a linha e de hoje/ontem.
+        aguarda = bool(re.match(r'^PAGTO\s+ELETRON\s+COBRANCA\s*$', d, re.I))
+        return {'doc': '', 'nome': '', 'antes': d, 'depois': '', 'proprio': proprio, 'aguarda': aguarda}
+
+    #: Quantos dias a linha "PAGTO ELETRON COBRANCA" sem favorecido fica esperando o nome.
+    AGUARDA_DIAS = 1
+
+    @staticmethod
+    def aguardando_nome(lanc, hoje=None):
+        """Boleto pago pelo Bradesco cujo favorecido ainda nao veio: a conciliacao
+        espera (07/12/2026, Anderson: "quando estiver assim e para proibir de
+        fazer a conciliacao"). O banco so escreve o nome no dia seguinte, quando
+        fecha o dia; ate la a linha e so "PAGTO ELETRON COBRANCA" e classificar
+        pelo valor e chute. Vale para a linha de hoje e de ontem (a puxada das
+        7h completa); depois disso, se o nome nao veio, a linha se libera.
+        Devolve a frase da recusa, ou None."""
+        from datetime import date, datetime
+        if not lanc:
+            return None
+        q = ExtratoLancamento.ler_descricao(lanc.get('descricao'))
+        if not q.get('aguarda'):
+            return None
+        d = lanc.get('data')
+        if isinstance(d, datetime):
+            d = d.date()
+        if not isinstance(d, date):
+            return None
+        hoje = hoje or date.today()
+        if (hoje - d).days > ExtratoLancamento.AGUARDA_DIAS:
+            return None
+        return ('Aguardando o Bradesco informar quem recebeu este boleto: o banco '
+                'só escreve o nome no dia seguinte. A conciliação abre quando o nome chegar.')
 
     @staticmethod
     def corrigir_acento(texto):
@@ -1488,6 +1521,10 @@ class RegraExtrato:
             f'  FROM extrato_lancamentos WHERE id IN ({marks}) '
             f'   AND categoria_id IS NULL AND {SQL_FORA_DA_TRAVA}',
             tuple(ids), fetch=True) or []
+        # Boleto pago pelo Bradesco ainda sem o favorecido: a regra esperaria
+        # o nome (ver aguardando_nome); classificar "PAGTO ELETRON COBRANCA"
+        # pelo texto cru e chute.
+        rows = [r for r in rows if not ExtratoLancamento.aguardando_nome(r)]
         direto, conferir = RegraExtrato.aplicar_em(rows)
         return direto + conferir
 

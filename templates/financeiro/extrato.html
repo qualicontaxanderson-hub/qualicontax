@@ -169,6 +169,9 @@
 .xe-quem b { display:block; font-size:13.5px; font-weight:800; color:var(--tinta); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .xe-quem span { display:block; font-size:12px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .xe-quem .mudo { color:#64748b; font-weight:700; }
+.xe-quem .mudo.aguarda { color:#b45309; }
+.xe-st.st-ag { background:#fef3c7; color:#b45309; }
+.xe-bt.cinza { background:#f1f5f9; color:#94a3b8; border-color:#e2e8f0; cursor:not-allowed; }
 .xe-rec { display:inline-flex !important; align-items:center; gap:5px; margin-top:3px; font-size:11.5px !important; font-weight:700; color:#1d4ed8 !important; background:#eff6ff; border-radius:7px; padding:2px 8px; max-width:100%; }
 .xe-rec.dobro { color:#b45309 !important; background:#fffbeb; }
 .xe-val { text-align:right; font-weight:800; font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -608,9 +611,10 @@ body.ex-selecionando .ex-barra-lote { display:flex; }
     {% set cc = conta_de(l.conta, l.banco) %}
     {% set rc = receb.get(l.id) %}
     {% set travado = l.par_estado in ('casado', 'suspeito') and not l.categoria_id %}
+    {% set aguarda = (not l.categoria_id) and q.aguarda and l.data and (hoje - l.data).days <= 1 %}
     <div class="xe-l {{ 'l-cr' if l.valor >= 0 else 'l-db' }}" id="l{{ l.id }}" data-lanc="{{ l.id }}" data-valor="{{ l.valor }}"
          data-tem-cat="{{ 1 if l.categoria_id else 0 }}" onclick="exLoteToca(this, event)">
-        <input type="checkbox" class="xe-cx" aria-label="marcar" {{ 'disabled title="Transferência: decida em Transferências"' | safe if travado }}>
+        <input type="checkbox" class="xe-cx" aria-label="marcar" {{ 'disabled title="Transferência: decida em Transferências"' | safe if travado }}{{ ' disabled title="Aguardando o Bradesco informar quem recebeu"' | safe if aguarda }}>
         <div class="xe-bco">
             {% if logo_banco_url(cc.banco_id) %}{{ logo_banco(cc.banco_id, None, 28) }}
             {% else %}<span class="xe-pt" style="background:{{ cc.cor or COR_BANCO.get((cc.banco_id or '') | string, '#94a3b8') }}"><i class="fas fa-building-columns"></i></span>{% endif %}
@@ -623,7 +627,11 @@ body.ex-selecionando .ex-barra-lote { display:flex; }
             <span>{{ 'Pagou' if l.valor >= 0 else 'Recebeu' }}{% if q.doc %} · {{ 'CPF' if q.doc | length == 11 else 'CNPJ' }} {{ doc_fmt(q.doc) }}{% endif %} · {{ q.antes }}{{ q.depois }}</span>
             {% else %}
             <b>{{ l.descricao }}</b>
+            {% if aguarda %}
+            <span class="mudo aguarda"><i class="far fa-clock"></i> Aguardando Bradesco informar{% if l.documento %} · id {{ l.documento[:18] }}{% endif %}</span>
+            {% else %}
             <span class="mudo">{{ 'lançamento do próprio banco' if q.proprio else 'o banco não disse quem' }}{% if l.documento %} · id {{ l.documento[:18] }}{% endif %}</span>
+            {% endif %}
             {% endif %}
             {% if rc and rc.tipo == 'baixa' %}
             <span class="xe-rec" title="Este dinheiro deu baixa na cobrança {{ rc.titulo_id }}"><i class="fas fa-check-circle"></i> Pagou a cobrança · {{ rc.nome or '' }}{% if rc.texto %} · {{ rc.texto }}{% endif %}{% if rc.venc %} · venc. {{ rc.venc.strftime('%d/%m') }}{% endif %}</span>
@@ -637,10 +645,13 @@ body.ex-selecionando .ex-barra-lote { display:flex; }
             {% elif l.par_estado == 'suspeito' and not l.categoria_id %}<span class="xe-st st-tr"><i class="fas fa-hourglass-half"></i><span>Esperando a outra ponta</span></span>
             {% elif l.categoria_id and l.conferir %}<span class="xe-st st-conf" title="{{ l.categoria_nome }}{% if l.centro_nome %} · {{ l.centro_nome }}{% endif %}"><i class="fas fa-eye"></i><span>Conferir · {{ l.categoria_nome }}</span></span>
             {% elif l.categoria_id %}<span class="xe-st st-ok" title="{{ l.categoria_nome }}{% if l.centro_nome %} · {{ l.centro_nome }}{% endif %}"><i class="fas fa-check"></i><span>{{ l.categoria_nome }}</span>{% if l.memorizacao_id %}<em title="Classificado sozinho pela memorização">auto</em>{% endif %}</span>
+            {% elif aguarda %}<span class="xe-st st-ag"><i class="far fa-clock"></i><span>Aguardando o nome</span></span>
             {% else %}<span class="xe-st st-fal"><i class="fas fa-tag"></i><span>Sem categoria</span></span>{% endif %}
         </div>
         <div class="xe-ac">
-            {% if travado %}
+            {% if aguarda %}
+            <span class="xe-bt cinza" title="O Bradesco só escreve quem recebeu no dia seguinte. Quando o nome chegar, a conciliação abre sozinha.">Amanhã</span>
+            {% elif travado %}
             <a class="xe-bt roxo" href="{{ url_for('financeiro.extrato_transferencias') }}"
                title="{{ 'As duas pontas se acharam: aprove o par em Transferências' if l.par_estado == 'casado' else 'Parece transferência do grupo e a outra ponta ainda não chegou' }}">Ver o par <i class="fas fa-arrow-right"></i></a>
             {% else %}
