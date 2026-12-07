@@ -136,10 +136,61 @@ class FinContrato:
 
     @staticmethod
     def por_cliente(cliente_id, so_vigente=True):
-        cond = "AND situacao IN ('PENDENTE','ATIVO')" if so_vigente else ''
+        # 07/12/2026: contrato com a data do fim já passada não é vigente, mesmo que a situação ainda diga ATIVO
+        cond = "AND situacao IN ('PENDENTE','ATIVO') AND (fim IS NULL OR fim > CURDATE())" if so_vigente else ''
         return execute_query(
             f"SELECT * FROM fin_contratos WHERE cliente_id = %s {cond} ORDER BY FIELD(situacao,'ATIVO','PENDENTE','ENCERRADO','REPROVADO'), id DESC",
             (cliente_id,), fetch=True) or []
+
+    @staticmethod
+    def encerrar_vencidos(empresa_id=EMPRESA_QUALICONTAX):
+        """Contrato ATIVO cujo último dia como cliente (fim) já passou vira ENCERRADO.
+
+        07/12/2026 — caso da BRUNA BRITO OLIVEIRA SERVICOS VETERINARIOS: o Anderson "cancelou" o contrato preenchendo o
+        campo Fim na janela do contrato, a situação ficou ATIVO e a empresa não aparecia em Encerrados (que só olhava a
+        situação). O lote já respeitava o fim; agora a situação acompanha. Chamado ao abrir Honorários. Devolve os ids que
+        mudaram, para a Auditoria."""
+        rows = execute_query("""SELECT id FROM fin_contratos
+                                  WHERE empresa_id = %s AND situacao = 'ATIVO' AND fim IS NOT NULL AND fim <= CURDATE()""",
+                             (empresa_id,), fetch=True) or []
+        ids = [r['id'] for r in rows]
+        if ids:
+            execute_query("UPDATE fin_contratos SET situacao = 'ENCERRADO', ativo = 0 WHERE situacao = 'ATIVO' AND id IN (%s)"
+                          % ','.join(str(i) for i in ids), fetch=False)
+        return ids
+
+    @staticmethod
+    def cobrancas_apos_fim(contrato):
+        """Títulos a receber da empresa que caem DEPOIS do fim do contrato: competência posterior ao mês do fim
+        (``posterior`` = True, o que não devia ter sido cobrado) ou competência de dentro do contrato que só vence depois
+        do fim (``posterior`` = False: o serviço foi prestado; o Anderson decide). Em aberto, recebidas em parte e já
+        canceladas, para a tela mostrar o que foi feito. ``pode_cancelar``: em aberto e sem um centavo recebido."""
+        fim = contrato.get('fim')
+        if not fim:
+            return []
+        rows = execute_query("""SELECT t.id, t.competencia, t.vencimento, t.valor, t.valor_baixado, t.status, t.descricao, t.boleto_id,
+                                       t.nfse_id, t.perdido_em, b.provedor, b.situacao AS boleto_situacao, b.charge_id, b.raw_resposta
+                                  FROM fin_titulos t LEFT JOIN fin_boletos b ON b.id = t.boleto_id
+                                 WHERE t.cliente_id = %s AND t.empresa_id = %s AND t.tipo = 'R'
+                                   AND (t.competencia > LAST_DAY(%s) OR t.vencimento > %s)
+                                   AND t.status IN ('aberto', 'parcial', 'cancelado')
+                                 ORDER BY t.competencia, t.vencimento, t.id""",
+                             (contrato['cliente_id'], contrato['empresa_id'], fim, fim), fetch=True) or []
+        ultimo = date(fim.year, fim.month, calendar.monthrange(fim.year, fim.month)[1])
+        rotulos = {'new': 'emitido', 'waiting': 'aguardando o banco', 'unpaid': 'em aberto no banco', 'paid': 'pago',
+                   'canceled': 'cancelado no banco', 'expired': 'vencido no banco', 'rascunho': 'rascunho', 'erro': 'com erro'}
+        for r in rows:
+            r['posterior'] = bool(r['competencia'] and r['competencia'] > ultimo)
+            r['pode_cancelar'] = r['status'] == 'aberto' and not (r['valor_baixado'] or 0)
+            r['cancelada'] = r['status'] == 'cancelado'
+            if r.get('boleto_id'):
+                from models.fin_cobranca import FinBoleto
+                r['boleto_numero'] = FinBoleto.numero(r)
+                r['boleto_banco'] = {'efi': 'Efí', 'bradesco': 'Bradesco', 'cora': 'Cora', 'sicredi': 'Sicredi'}.get(r['provedor'], r['provedor'] or '')
+                r['boleto_rotulo'] = rotulos.get(r['boleto_situacao'], r['boleto_situacao'] or '')
+            else:
+                r['boleto_numero'] = r['boleto_banco'] = r['boleto_rotulo'] = ''
+        return rows
 
     @staticmethod
     def itens(contrato_id):
@@ -513,7 +564,8 @@ class FinContrato:
         r = execute_query(
             """SELECT COUNT(*) n, COALESCE(SUM(valor), 0) total,
                       SUM(situacao = 'PENDENTE') pendentes, SUM(decimo_tipo <> 'NENHUM') com_decimo
-                 FROM fin_contratos WHERE empresa_id = %s AND situacao IN ('PENDENTE','ATIVO')""",
+                 FROM fin_contratos WHERE empresa_id = %s AND situacao IN ('PENDENTE','ATIVO')
+                  AND (fim IS NULL OR fim > CURDATE())""",
             (empresa_id,), fetch=True, fetch_one=True) or {}
         r['sem_contrato'] = len(FinContrato.clientes_sem_contrato(empresa_id))
         r['encerrados'] = (execute_query("SELECT COUNT(*) n FROM fin_contratos WHERE empresa_id = %s AND situacao = 'ENCERRADO'",

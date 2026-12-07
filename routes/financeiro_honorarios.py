@@ -17,7 +17,7 @@ from flask_login import current_user, login_required
 from models.fin_contrato import (DECIMO_INICIOS, DECIMO_TIPOS, REAJUSTE_TIPOS, SERVICO_HONORARIOS, FinContrato,
                                  decimo_desde_de, modo_decimo_inicio, primeiro_reajuste)
 from routes.financeiro import financeiro
-from utils.atividade import registrar
+from utils.atividade import registrar, registrar_agente
 from utils.auth_helper import permission_required
 from utils.db_helper import execute_query
 
@@ -103,6 +103,39 @@ def _foto(c):
 ABAS_CONTRATOS = ('com', 'sem', 'pendentes', 'enc')
 
 
+def _brl(v):
+    return '{:,.2f}'.format(Decimal(str(v or 0))).replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def _encerrar_vencidos():
+    """07/12/2026: contrato cuja data do fim já passou é contrato encerrado, não importa por onde o fim foi preenchido
+    (campo Fim da janela ou botão Encerrar). Roda ao abrir Honorários; cada mudança vai para a Auditoria."""
+    try:
+        ids = FinContrato.encerrar_vencidos()
+    except Exception:
+        logger.exception('[honorarios] encerrar contratos com fim passado')
+        return
+    for cid in ids:
+        c = FinContrato.get(cid) or {}
+        registrar_agente('escrita.encerrou_contrato_honorarios', 'financeiro', None, 'Sistema (a data do fim do contrato passou)',
+                         tabela='fin_contratos', registro_id=cid,
+                         depois={'situacao': 'ENCERRADO', 'fim': str(c.get('fim') or ''), 'empresa': c.get('nome_razao_social'),
+                                 'motivo': 'o campo Fim estava preenchido com data já passada e a situação ainda dizia ATIVO'})
+
+
+def _perguntar_cobrancas(cid, antes, volta):
+    """Fim do contrato definido ou mudado: se existe cobrança emitida para depois do fim e ainda em aberto, em vez de
+    voltar para onde estava a tela vai para Encerrados com a caixa "Cobranças depois do fim" aberta, perguntando quais
+    cancelar. 07/12/2026 — Anderson: "Cancelei o contrato da Bruna Veterinario e não fez a opção de cancelar os boletos
+    posteriores nem perguntar"."""
+    c = FinContrato.get(cid)
+    if not c or not c.get('fim') or (antes and antes.get('fim') == c['fim']):
+        return volta
+    if not any(t['pode_cancelar'] for t in FinContrato.cobrancas_apos_fim(c)):
+        return volta
+    return redirect(url_for('financeiro.honorarios', aba='enc', enc=cid))
+
+
 # ---------------------------------------------------------------------------
 # 19/11/2026 — 13º em BOLETOS PRÓPRIOS (Anderson: "a fast quer pagar o 13 em três parcelas mas não nos honorários").
 # O contrato guarda as datas combinadas (o dia/mês repete todo ano); a parcela que vence no mês seguinte à competência
@@ -169,6 +202,7 @@ def _painel():
     from models.fin_lancamento import mes_seguinte
     from utils import honorarios_painel as HP, lote_mensal
     from utils.bancos_logo import url as logo_url
+    _encerrar_vencidos()
     comp = _competencia_painel()
     P = HP.painel(comp)
     ant = date(comp.year - (comp.month == 1), (comp.month - 2) % 12 + 1, 1)
@@ -188,6 +222,7 @@ def honorarios():
         return _painel()
     aba = request.args.get('aba', 'com')
     busca = (request.args.get('busca') or '').strip() or None
+    _encerrar_vencidos()
     contratos = FinContrato.listar(busca=busca)
     sem = FinContrato.clientes_sem_contrato()
     if busca:
@@ -197,12 +232,18 @@ def honorarios():
     pendentes = [c for c in contratos if c['situacao'] == 'PENDENTE']
     encerrados = sorted([c for c in contratos if c['situacao'] == 'ENCERRADO'], key=lambda c: c.get('fim') or date.min, reverse=True)
     contratos = [c for c in contratos if c['situacao'] == 'ATIVO']
+    # 07/12/2026: cada encerrado diz quantas cobranças saíram para depois do fim; ?enc=<id> abre a caixa para cancelá-las
+    cob_pos = {c['id']: FinContrato.cobrancas_apos_fim(c) for c in encerrados} if aba == 'enc' else {}
+    enc_id = request.args.get('enc', type=int)
+    enc_c = (next((c for c in encerrados if c['id'] == enc_id), None) or FinContrato.get(enc_id)) if enc_id else None
+    enc_cob = (cob_pos.get(enc_id) if enc_id in cob_pos else FinContrato.cobrancas_apos_fim(enc_c)) if enc_c else []
     convites = execute_query(
         """SELECT v.*, cl.nome_razao_social, u.nome AS usuario_nome FROM fin_honorarios_convites v
              JOIN clientes cl ON cl.id = v.cliente_id LEFT JOIN usuarios u ON u.id = v.usuario_id
             WHERE v.usado_em IS NULL AND v.expira_em > NOW() ORDER BY v.id DESC""", fetch=True) or []
     return render_template('financeiro/honorarios.html', modo='admin', aba=aba, busca=busca, contratos=contratos, sem_contrato=sem,
                            pendentes=pendentes, encerrados=encerrados, convites=convites, pessoas=ClienteResponsavel.usuarios_disponiveis(),
+                           cob_pos=cob_pos, enc_c=enc_c, enc_cob=enc_cob,
                            resumo=FinContrato.resumo(), servicos=_servicos(), grupos=_grupos(), DECIMO_TIPOS=DECIMO_TIPOS, DECIMO_INICIOS=DECIMO_INICIOS,
                            REAJUSTE_TIPOS=REAJUSTE_TIPOS, hoje=date.today(), SERVICO_HONORARIOS=SERVICO_HONORARIOS,
                            bancos=_bancos_cobranca())
@@ -381,11 +422,23 @@ def honorarios_salvar():
             if not antes:
                 raise ValueError('Contrato não encontrado.')
             FinContrato.atualizar(cid, dados, itens)
+            if antes['situacao'] in ('ATIVO', 'ENCERRADO'):
+                # 07/12/2026: preencher o Fim com data de hoje ou passada ENCERRA; apagar o Fim (ou pôr no futuro) reativa
+                sit = 'ENCERRADO' if (dados['fim'] and dados['fim'] <= date.today()) else 'ATIVO'
+                if sit != antes['situacao']:
+                    FinContrato.atualizar(cid, {'situacao': sit})
             _gravar_grupo(antes['cliente_id'], f)
             depois = FinContrato.get(cid)
             registrar('escrita.alterou_contrato_honorarios', 'financeiro', tabela='fin_contratos', registro_id=cid,
                       antes=_foto(antes), depois=_foto(depois))
-            flash('Contrato de %s salvo.' % depois['nome_razao_social'], 'success')
+            if depois['situacao'] == 'ENCERRADO' and antes['situacao'] != 'ENCERRADO':
+                flash('Contrato de %s encerrado em %s: sai da cobrança a partir da competência seguinte.'
+                      % (depois['nome_razao_social'], depois['fim'].strftime('%d/%m/%Y')), 'success')
+            elif depois['situacao'] == 'ATIVO' and antes['situacao'] == 'ENCERRADO':
+                flash('Contrato de %s voltou a valer: o fim foi tirado.' % depois['nome_razao_social'], 'success')
+            else:
+                flash('Contrato de %s salvo.' % depois['nome_razao_social'], 'success')
+            volta = _perguntar_cobrancas(cid, antes, volta)
         else:
             cliente_id = f.get('cliente_id', type=int)
             if not cliente_id:
@@ -488,7 +541,54 @@ def honorarios_encerrar(cid):
     registrar('escrita.encerrou_contrato_honorarios', 'financeiro', tabela='fin_contratos', registro_id=cid,
               antes=_foto(c), depois={'situacao': 'ENCERRADO', 'fim': str(fim), 'empresa': c['nome_razao_social']})
     flash('Contrato de %s encerrado em %s. O 13º sai proporcional aos meses de casa.' % (c['nome_razao_social'], fim.strftime('%d/%m/%Y')), 'success')
-    return _volta_painel(request.form) or redirect(url_for('financeiro.honorarios', aba='com'))
+    return _perguntar_cobrancas(cid, c, _volta_painel(request.form) or redirect(url_for('financeiro.honorarios', aba='com')))
+
+
+@financeiro.route('/financeiro/honorarios/<int:cid>/cancelar-cobrancas', methods=['POST'])
+@permission_required(PERM)
+def honorarios_cancelar_cobrancas(cid):
+    """Cancela as cobranças marcadas na caixa "Cobranças depois do fim": boleto no banco e título aqui, uma a uma, com
+    Auditoria por título. Só o que a caixa ofereceu (em aberto, sem recebimento, depois do fim do contrato) é aceito.
+    07/12/2026 — Anderson: "Cancelei o contrato da Bruna Veterinario e não fez a opção de cancelar os boletos posteriores
+    nem perguntar" (contrato 103, fim 31/10/2026; a competência 11/2026 saiu com boleto na Efí)."""
+    from utils.cobranca_cancelar import cancelar_cobranca
+    c = FinContrato.get(cid)
+    volta = redirect(url_for('financeiro.honorarios', aba='enc'))
+    if not c or not c.get('fim'):
+        flash('Contrato não encontrado ou sem data de fim.', 'warning')
+        return volta
+    ids = {int(i) for i in request.form.getlist('titulo_id') if (i or '').isdigit()}
+    if not ids:
+        flash('Marque ao menos uma cobrança para cancelar, ou use "Deixar como está".', 'warning')
+        return redirect(url_for('financeiro.honorarios', aba='enc', enc=cid))
+    oferecidas = {t['id']: t for t in FinContrato.cobrancas_apos_fim(c) if t['pode_cancelar']}
+    feitas, falhas, com_nota = [], [], []
+    for tid in sorted(ids):
+        t = oferecidas.get(tid)
+        if not t:
+            continue
+        ok, r = cancelar_cobranca(tid)
+        registrar('escrita.cancelou_cobranca_apos_fim' if ok else 'escrita.falhou_cancelar_cobranca_apos_fim', 'financeiro',
+                  tabela='fin_titulos', registro_id=tid, antes={'status': 'aberto'},
+                  depois=dict(r, contrato_id=cid, fim=str(c['fim']), empresa=c['nome_razao_social'], posterior=t['posterior']))
+        rot = 'competência %s · R$ %s%s' % (t['competencia'].strftime('%m/%Y') if t['competencia'] else '—', _brl(t['valor']),
+                                            (' · boleto %s (%s)' % (r['numero'], r['banco'])) if r.get('numero') else '')
+        if ok:
+            feitas.append(rot)
+            if t.get('nfse_id'):
+                com_nota.append(rot)
+        else:
+            falhas.append('%s: %s' % (rot, r.get('erro') or 'não cancelou'))
+    if feitas:
+        flash('%s: cancelada%s %s. O boleto foi cancelado no banco e o título saiu de Cobranças.'
+              % (c['nome_razao_social'], 's' if len(feitas) > 1 else '', '; '.join(feitas)), 'success')
+    if com_nota:
+        flash('A nota fiscal continua emitida para: %s. Se precisar, cancele em Financeiro › Notas.' % '; '.join(com_nota), 'warning')
+    if falhas:
+        flash('Não cancelou: %s' % ' | '.join(falhas), 'danger')
+    if not feitas and not falhas:
+        flash('Nada a cancelar: as cobranças marcadas já não estavam em aberto.', 'info')
+    return volta
 
 
 # ---------------------------------------------------------------------------

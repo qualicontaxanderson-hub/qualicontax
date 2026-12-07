@@ -138,7 +138,7 @@ a.tx-aba { text-decoration:none; opacity:.72; transition:opacity .15s, transform
 
   {% elif aba == 'enc' and modo == 'admin' %}
     <div class="ho-barra">
-      <div class="ho-aviso" style="margin:0; flex:1"><i class="fas fa-circle-info"></i><span>Contrato encerrado não entra mais na cobrança do mês a partir da competência seguinte ao último dia como cliente. As cobranças já emitidas continuam em Cobranças. Para voltar a cobrar, cadastre honorários de novo em Sem honorários.</span></div>
+      <div class="ho-aviso" style="margin:0; flex:1"><i class="fas fa-circle-info"></i><span>Contrato encerrado não entra mais na cobrança do mês a partir da competência seguinte ao último dia como cliente. Cobrança que já tinha saído para depois do fim aparece no cartão: em "Ver e cancelar" o boleto é cancelado no banco e o título sai de Cobranças. Para voltar a cobrar, abra o contrato e apague o Fim, ou cadastre honorários de novo em Sem honorários.</span></div>
       <form class="tx-busca" method="GET" action="{{ url_for('financeiro.honorarios') }}"><input type="hidden" name="aba" value="{{ aba }}"><i class="fas fa-magnifying-glass"></i><input type="search" name="busca" placeholder="empresa, número ou CNPJ · Enter para buscar" value="{{ busca or '' }}"></form>
     </div>
     {% if encerrados %}
@@ -153,8 +153,15 @@ a.tx-aba { text-decoration:none; opacity:.72; transition:opacity .15s, transform
           {% if c.fim %}<span title="Último dia como cliente"><i class="fas fa-calendar-xmark"></i> último dia {{ c.fim.strftime('%d/%m/%Y') }}</span>
           <span title="Última competência cobrada"><i class="fas fa-file-invoice-dollar"></i> última competência {{ c.fim.strftime('%m/%Y') }} <small>· vence {{ '%02d/%d' % ((c.fim.month % 12) + 1, c.fim.year + (1 if c.fim.month == 12 else 0)) }}</small></span>{% endif %}
           {% if c.cliente_situacao == 'ATIVO' %}<span class="alerta" title="O cadastro em Clientes continua ativo: a empresa aparece em Sem honorários. Se ela fechou, inative o cadastro."><i class="fas fa-triangle-exclamation"></i> cadastro ainda ativo</span>{% else %}<span><i class="fas fa-building"></i> cadastro {{ (c.cliente_situacao or 'inativo') | lower }}</span>{% endif %}
+          {# 07/12/2026: cobranças que saíram para depois do fim (Bruna Veterinário: a competência 11/2026 saiu com boleto depois do fim em 31/10) #}
+          {% set cp = cob_pos.get(c.id) or [] %}{% set cp_ab = cp | selectattr('pode_cancelar') | list %}{% set cp_pos = cp_ab | selectattr('posterior') | list %}{% set cp_ca = cp | selectattr('cancelada') | list %}
+          {% if cp_pos %}<span class="alerta" title="Cobrança de competência DEPOIS do fim do contrato, ainda em aberto: não devia ter saído. Veja e cancele."><i class="fas fa-file-invoice-dollar"></i> {{ cp_pos | length }} cobrança{{ 's' if cp_pos | length != 1 }} depois do fim em aberto</span>{% endif %}
+          {% if cp_ab | length > cp_pos | length %}<span title="Competência de dentro do contrato que só vence depois do fim: o serviço foi prestado, a cobrança vale. Dá para cancelar na mesma caixa, se for o caso."><i class="fas fa-calendar-day"></i> {{ cp_ab | length - cp_pos | length }} vence{{ 'm' if cp_ab | length - cp_pos | length != 1 }} depois do fim</span>{% endif %}
+          {% if cp_ca %}<span title="Cobrança de depois do fim já cancelada"><i class="fas fa-ban"></i> {{ cp_ca | length }} cancelada{{ 's' if cp_ca | length != 1 }}</span>{% endif %}
         </div>
         <div class="ho-ac">
+          {% if cp_pos %}<a class="prim" href="{{ url_for('financeiro.honorarios', aba='enc', enc=c.id) }}" onclick="event.stopPropagation()"><i class="fas fa-ban"></i> Ver e cancelar</a>
+          {% elif cp %}<a href="{{ url_for('financeiro.honorarios', aba='enc', enc=c.id) }}" onclick="event.stopPropagation()"><i class="fas fa-list"></i> Cobranças depois do fim</a>{% endif %}
           <button type="button" onclick="event.stopPropagation(); hoEditar({{ c.id }})"><i class="fas fa-folder-open"></i> Abrir o contrato</button>
           <a href="{{ url_for('clientes.detalhes', id=c.cliente_id) }}" target="_blank" onclick="event.stopPropagation()"><i class="fas fa-arrow-up-right-from-square"></i> Cadastro</a>
         </div>
@@ -217,6 +224,7 @@ a.tx-aba { text-decoration:none; opacity:.72; transition:opacity .15s, transform
           {% if c.plano %}<div class="ho-doc">{{ c.plano }}{% if c.n_itens > 1 %} · {{ c.n_itens }} discriminações{% endif %}</div>{% endif %}</div>
           <span class="tx-c-st">{% if c.situacao == 'ATIVO' %}<i class="fas fa-circle-check"></i> ativo{% else %}<i class="fas fa-hourglass-half"></i> {{ c.situacao | lower }}{% endif %}</span></div>
         <div class="ho-chips">
+          {% if c.fim %}<span class="alerta" title="Último dia como cliente já marcado: depois dessa data o contrato vai para Encerrados"><i class="fas fa-calendar-xmark"></i> encerra em {{ c.fim.strftime('%d/%m/%Y') }}</span>{% endif %}
           <span class="roxo"><i class="fas fa-gift"></i> 13º {% if c.decimo_tipo == 'DUAS' %}em 2 parcelas{% elif c.decimo_tipo == 'UNICA' %}parcela única{% elif c.decimo_tipo == 'PROPRIO' %}boletos próprios{% else %}não cobra{% endif %}</span>
           <span><i class="fas fa-arrow-trend-up"></i> {% if c.reajuste_tipo == 'SALARIO_MINIMO' %}reajuste {{ c.proximo_reajuste.strftime('%m/%Y') if c.proximo_reajuste else '—' }} <small>· sal. mínimo</small>{% else %}{{ REAJUSTE_TIPOS.get(c.reajuste_tipo, c.reajuste_tipo) }}{% if c.proximo_reajuste %} · {{ c.proximo_reajuste.strftime('%m/%Y') }}{% endif %}{% endif %}</span>
           {% if c.n_contatos_fin %}<span class="ok" title="Quem recebe a cobrança"><i class="fas fa-envelope"></i> {{ c.n_contatos_fin }} contato{{ 's' if c.n_contatos_fin > 1 }}</span>{% else %}<span class="falta" title="Nenhum contato com e-mail: a cobrança não tem para quem ir"><i class="fas fa-envelope-circle-check"></i> sem contato com e-mail</span>{% endif %}
@@ -237,6 +245,7 @@ a.tx-aba { text-decoration:none; opacity:.72; transition:opacity .15s, transform
 </div>
 
 {% include 'financeiro/_honorario_janela.html' %}
+{% if modo == 'admin' and enc_c %}{% include 'financeiro/_honorario_enc_cobrancas.html' %}{% endif %}
 {% if modo == 'admin' %}
 <div id="hoConviteModal" class="modal" style="display:none;">
     <div class="modal-content" style="max-width:520px;">

@@ -140,7 +140,7 @@
             <div class="ns-h"><i class="fas fa-hourglass-half"></i> Vigência</div>
             <div class="ns-campos">
               <label class="ns-campo"><span class="ho-lbl">Início</span><input type="date" name="inicio" id="ho-inicio" class="ns-in" required></label>
-              <label class="ns-campo"><span class="ho-lbl">Fim <small>em branco = sem fim</small></span><input type="date" name="fim" id="ho-fim" class="ns-in"></label>
+              <label class="ns-campo"><span class="ho-lbl">Fim <small>em branco = sem fim · com data = último dia como cliente, o contrato encerra</small></span><input type="date" name="fim" id="ho-fim" class="ns-in"></label>
             </div>
             <div class="ho-vig-txt" id="ho-vig-txt"></div>
             {% if modo != 'admin' %}
@@ -150,7 +150,7 @@
             <div class="ho-enc" id="ho-enc" style="display:none;">
               <button type="button" class="ns-bt canc" id="ho-enc-bt" onclick="hoEncAbrir()"><i class="fas fa-ban"></i> Encerrar contrato</button>
               <div class="ho-enc-box" id="ho-enc-box" style="display:none;">
-                <div class="ns-aviso red"><i class="fas fa-triangle-exclamation"></i><span>A empresa sai do lote a partir da competência seguinte à data do fim, e o 13º sai proporcional aos meses de casa. Empresa que fechou em outubro: fim 31/10.</span></div>
+                <div class="ns-aviso red"><i class="fas fa-triangle-exclamation"></i><span>A empresa sai do lote a partir da competência seguinte à data do fim, e o 13º sai proporcional aos meses de casa. Empresa que fechou em outubro: fim 31/10. Se já saiu cobrança para depois do fim, o sistema mostra em seguida e pergunta quais cancelar.</span></div>
                 <div class="ho-enc-l"><span class="ho-lbl">Último dia como cliente</span><input type="date" id="ho-enc-data" class="ns-in" style="width:190px;">
                   <button type="button" class="ns-bt" onclick="hoEncFechar()">Voltar</button>
                   <button type="button" class="ns-bt red" onclick="hoEncConfirmar()"><i class="fas fa-ban"></i> Confirmar encerramento</button></div>

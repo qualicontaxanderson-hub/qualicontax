@@ -1,0 +1,92 @@
+{# Caixa "Cobranças depois do fim do contrato" — 07/12/2026.
+   Anderson: "Cancelei o contrato da Bruna Veterinario e não fez a opção de cancelar os boletos posteriores nem perguntar".
+   Abre em Honorários › Encerrados com ?enc=<contrato> (sozinha, logo depois de encerrar um contrato que já tinha cobrança
+   emitida para depois do fim; ou pelo botão "Ver e cancelar" do cartão). Lista os títulos a receber da empresa que caem
+   depois do fim: competência posterior ao mês do fim (já marcados: não deviam ter sido cobrados) e competência de dentro
+   do contrato que só vence depois (desmarcados: o serviço foi prestado, o Anderson decide). Marcar e confirmar cancela o
+   boleto no banco e o título aqui (utils/cobranca_cancelar.py). Nada de confirm() do navegador: o próprio botão confirma. #}
+<style>
+.hec .ns-g { display:block; padding:16px 22px; overflow:auto; }
+.hec .ns-cab { background:radial-gradient(120% 140% at 0% 0%, #f87171 0%, #b91c1c 45%, #7f1d1d 100%); }
+.hec .ns-x { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+.hec-tab { width:100%; border-collapse:collapse; font-size:13.5px; }
+.hec-tab th { text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#64748b; padding:6px 8px; border-bottom:1px solid #e6eeea; }
+.hec-tab td { padding:10px 8px; border-bottom:1px solid #eef2f0; vertical-align:middle; color:#1e293b; }
+.hec-tab tr.canc td { color:#94a3b8; } .hec-tab tr.canc td b { color:#94a3b8; }
+.hec-tab td.v { font-variant-numeric:tabular-nums; font-weight:800; white-space:nowrap; }
+.hec-tab input[type=checkbox] { width:18px; height:18px; accent-color:#b91c1c; cursor:pointer; }
+.hec-tag { display:inline-block; font-size:11px; font-weight:800; border-radius:99px; padding:2px 8px; background:#f1f5f9; color:#475569; margin-left:6px; white-space:nowrap; }
+.hec-tag.red { background:#fee2e2; color:#991b1b; } .hec-tag.ok { background:#dcfce7; color:#166534; }
+.hec-sub { display:block; font-size:12px; color:#64748b; margin-top:2px; }
+.hec .ns-pe { display:flex; gap:10px; justify-content:flex-end; align-items:center; padding:14px 22px; border-top:1px solid #e6eeea; flex-wrap:wrap; }
+.hec .ns-pe-info { margin-right:auto; font-size:12.5px; color:#64748b; }
+.hec .ns-bt.red { border:0; background:linear-gradient(135deg, #ef4444, #b91c1c); color:#fff; box-shadow:0 8px 20px rgba(185,28,28,.3); }
+.hec .ns-bt.red:disabled { opacity:.45; box-shadow:none; cursor:not-allowed; }
+@media (max-width: 720px) { .hec-tab thead { display:none; } .hec-tab tr { display:grid; grid-template-columns:28px 1fr auto; gap:2px 8px; padding:8px 0; border-bottom:1px solid #eef2f0; }
+  .hec-tab td { border:0; padding:2px 4px; } .hec-tab td.ck { grid-row:1 / span 3; } .hec-tab td.v { grid-column:3; grid-row:1; } }
+</style>
+{% set abertas = enc_cob | selectattr('pode_cancelar') | list %}
+{% set posteriores = abertas | selectattr('posterior') | list %}
+<div id="hoEncCob" class="ns-fundo hec" style="display:block;">
+  <div class="ns ho" role="dialog" aria-modal="true" aria-labelledby="hec-titulo" style="width:min(900px, calc(100vw - 32px));">
+    <header class="ns-cab">
+      <span class="ns-ico"><i class="fas fa-box-archive"></i></span>
+      <div class="ns-tit"><b id="hec-titulo">Cobranças depois do fim do contrato</b>
+        <span>{{ enc_c.numero_cliente or '—' }} · {{ enc_c.nome_razao_social }} · último dia como cliente <b>{{ enc_c.fim.strftime('%d/%m/%Y') }}</b></span></div>
+      <div class="ns-prev"><small>Em aberto</small><b>{{ (abertas | sum(attribute='valor')) | float | format_currency }}</b><span>{{ abertas | length }} cobrança{{ 's' if abertas | length != 1 }}</span></div>
+      <a class="ns-x" href="{{ url_for('financeiro.honorarios', aba='enc') }}" aria-label="Fechar"><i class="fas fa-xmark"></i></a>
+    </header>
+    <form method="POST" action="{{ url_for('financeiro.honorarios_cancelar_cobrancas', cid=enc_c.id) }}" style="display:contents" id="hec-form">
+      <div class="ns-g">
+        {% if abertas %}
+        <div class="ns-aviso red" style="margin-bottom:12px;"><i class="fas fa-triangle-exclamation"></i><span>O contrato acabou em <b>{{ enc_c.fim.strftime('%d/%m/%Y') }}</b>, mas estas cobranças já tinham saído. Marque as que <b>não</b> devem ser cobradas e confirme: o boleto é cancelado no banco e o título sai de Cobranças. O que o cliente já pagou não aparece aqui. A nota fiscal, se houver, não se cancela por aqui (Financeiro › Notas).</span></div>
+        {% else %}
+        <div class="ns-aviso ok" style="margin-bottom:12px;"><i class="fas fa-circle-check"></i><span>Nenhuma cobrança em aberto para depois do fim. O que aparece abaixo já foi resolvido.</span></div>
+        {% endif %}
+        <div class="ns-b">
+          <div class="ns-h"><i class="fas fa-file-invoice-dollar"></i> Cobranças <em>{{ enc_cob | length }} no total</em></div>
+          {% if enc_cob %}
+          <table class="hec-tab">
+            <thead><tr><th></th><th>Competência</th><th>Vencimento</th><th>Boleto</th><th>Situação</th><th style="text-align:right">Valor</th></tr></thead>
+            <tbody>
+            {% for t in enc_cob %}
+            <tr class="{{ 'canc' if t.cancelada }}">
+              <td class="ck">{% if t.pode_cancelar %}<input type="checkbox" name="titulo_id" value="{{ t.id }}"{{ ' checked' if t.posterior }} onchange="hecConta()" aria-label="Cancelar esta cobrança">{% elif t.cancelada %}<i class="fas fa-ban" style="color:#94a3b8"></i>{% else %}<i class="fas fa-lock" style="color:#94a3b8" title="Já tem recebimento em parte: resolve-se na baixa"></i>{% endif %}</td>
+              <td><b>{{ t.competencia.strftime('%m/%Y') if t.competencia else '—' }}</b>{% if t.posterior %}<span class="hec-tag red">depois do fim</span>{% else %}<span class="hec-tag">dentro do contrato, vence depois</span>{% endif %}
+                <span class="hec-sub">{{ t.descricao or '' }}</span></td>
+              <td>{{ t.vencimento.strftime('%d/%m/%Y') if t.vencimento else '—' }}</td>
+              <td>{% if t.boleto_id %}nº {{ t.boleto_numero }} · {{ t.boleto_banco }}<span class="hec-sub">{{ t.boleto_rotulo }}</span>{% else %}<span style="color:#94a3b8">sem boleto</span>{% endif %}{% if t.nfse_id %}<span class="hec-sub"><i class="fas fa-file-invoice"></i> com nota fiscal</span>{% endif %}</td>
+              <td>{% if t.cancelada %}<span class="hec-tag">cancelada{{ ' (perdida)' if t.perdido_em }}</span>{% elif t.status == 'parcial' %}<span class="hec-tag ok">recebida em parte</span>{% else %}<span class="hec-tag red">em aberto</span>{% endif %}</td>
+              <td class="v" style="text-align:right">{{ t.valor | float | format_currency }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% else %}<div class="tx-vazio" style="margin:0"><i class="fas fa-check-circle"></i> Nenhuma cobrança depois do fim.</div>{% endif %}
+        </div>
+      </div>
+      <div class="ns-pe">
+        <span class="ns-pe-info" id="hec-info">{% if abertas %}{{ posteriores | length }} marcada{{ 's' if posteriores | length != 1 }} de {{ abertas | length }} em aberto{% endif %}</span>
+        <a class="ns-bt" href="{{ url_for('financeiro.honorarios', aba='enc') }}"><i class="fas fa-arrow-left"></i> Deixar como está</a>
+        {% if abertas %}<button type="button" class="ns-bt red" id="hec-bt" onclick="hecConfirmar(this)"{{ '' if posteriores else ' disabled' }}><i class="fas fa-ban"></i> <span>Cancelar as marcadas</span></button>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+function hecConta() {
+    var n = document.querySelectorAll('#hec-form input[name=titulo_id]:checked').length, bt = document.getElementById('hec-bt');
+    if (!bt) return;
+    bt.disabled = !n; bt.classList.remove('conf'); bt.querySelector('span').textContent = 'Cancelar as marcadas';
+    document.getElementById('hec-info').textContent = n + ' marcada' + (n === 1 ? '' : 's');
+}
+// dois toques (sem confirm() do navegador): o 1º diz o que vai fazer, o 2º manda
+function hecConfirmar(bt) {
+    var n = document.querySelectorAll('#hec-form input[name=titulo_id]:checked').length;
+    if (!n) return;
+    if (bt.classList.contains('conf')) { bt.disabled = true; document.getElementById('hec-form').submit(); return; }
+    bt.classList.add('conf'); bt.querySelector('span').textContent = 'Confirmar: cancelar ' + n + (n === 1 ? ' cobrança no banco e aqui' : ' cobranças no banco e aqui');
+    setTimeout(function () { bt.classList.remove('conf'); bt.querySelector('span').textContent = 'Cancelar as marcadas'; }, 7000);
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') location.href = document.querySelector('#hoEncCob .ns-x').href; });
+</script>
