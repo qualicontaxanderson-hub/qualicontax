@@ -81,15 +81,59 @@ def proximo_numero_dps(cur, empresa_id, serie, numero_pedido=None):
     return numero
 
 
+SITUACOES_RECUSADAS = ('rejeitada', 'erro')
+
+
+def dps_recusada_com_o_numero(cur, empresa_id, serie, numero_pedido):
+    """07/12/2026: o número pedido (o do recibo) que é MENOR ou igual ao último da série pode ser reaproveitado
+    quando a DPS que o levou foi RECUSADA pelo governo (rejeitada/erro): ela nunca existiu lá, e o governo só
+    recusa número repetido de DPS que ele processou. Caso real: Congonhas Park, 7 DPS recusadas por E0008 e o
+    cliente quer a nota com o número do recibo. Devolve o id da linha recusada, ou None quando o número é maior
+    que o último (segue a regra normal), nunca foi usado aqui (pode ter sido usado fora do sistema: não arrisca)
+    ou pertence a uma nota autorizada/cancelada. ``cur`` está dentro de ``transacao()``."""
+    try:
+        numero = int(numero_pedido or 0)
+    except (TypeError, ValueError):
+        return None
+    if numero < 1:
+        return None
+    cur.execute("SELECT ultimo_numero FROM nfse_dps_controle WHERE empresa_id = %s AND serie = %s FOR UPDATE",
+                (empresa_id, serie))
+    linha = cur.fetchone()
+    if not linha or numero > int(linha['ultimo_numero']):
+        return None
+    cur.execute("SELECT id, situacao FROM nfse_emitidas WHERE empresa_id = %s AND serie = %s AND numero_dps = %s FOR UPDATE",
+                (empresa_id, serie, numero))
+    dona = cur.fetchone()
+    if dona and dona['situacao'] in SITUACOES_RECUSADAS:
+        return dona['id']
+    return None
+
+
 def reservar_dps(empresa_id, serie, cnpj_emitente, criado_por=None,
                  origem='manual', fin_titulo_id=None, dps_json=None, numero_pedido=None):
     """Número + rascunho em ``nfse_emitidas`` numa transação só.
 
     Devolve ``(id_da_emitida, numero_dps)``. ``ambiente`` é copiado da série
     na hora da reserva: a DPS nasce sabendo para que ambiente vai.
+
+    07/12/2026: se ``numero_pedido`` é o de uma DPS RECUSADA desta série, a própria linha recusada é
+    reaproveitada (volta a rascunho, zera o que veio do governo) e sai com o mesmo número; o último número
+    da série não anda para trás.
     """
     serie = str(serie).strip()
     with transacao() as cur:
+        reuso_id = dps_recusada_com_o_numero(cur, empresa_id, serie, numero_pedido) if numero_pedido else None
+        if reuso_id:
+            cur.execute(
+                "UPDATE nfse_emitidas SET situacao = 'rascunho', origem = %s, fin_titulo_id = %s, dps_json = %s, "
+                " criado_por = %s, criado_em = NOW(), enviado_em = NULL, autorizada_em = NULL, erro_ultimo = NULL, "
+                " raw_resposta = NULL, xml_dps = NULL, xml_nfse_path = NULL, chave_acesso = NULL, numero_nfse = NULL, "
+                " cstat = NULL, xmotivo = NULL, data_processamento = NULL, dps_id = NULL, atualizado_em = NOW() "
+                " WHERE id = %s AND situacao IN ('rejeitada', 'erro')",
+                (origem, fin_titulo_id, dps_json, criado_por, reuso_id))
+            if cur.rowcount == 1:
+                return reuso_id, int(numero_pedido)
         numero = proximo_numero_dps(cur, empresa_id, serie, numero_pedido=numero_pedido)
         cur.execute(
             "SELECT ambiente FROM nfse_dps_controle WHERE empresa_id = %s AND serie = %s",

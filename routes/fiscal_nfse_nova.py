@@ -252,6 +252,7 @@ def nfse_nova(cliente_id):
             if dj.get('aliquota_iss') not in (None, '', 'None'):
                 pre['aliquota_iss'] = str(dj['aliquota_iss'])
             pre['ind_final'] = str(dj.get('ibscbs_ind_final') or 0)
+            pre['recibo'] = str(dj.get('recibo') or n.get('recibo_numero') or '')   # 07/12/2026: o recibo volta junto
             cfg = NfseConfig.get(cliente_id) or {}
             pre['local'] = ('empresa' if str(dj.get('loc_prestacao') or '') == str(cfg.get('municipio_ibge') or '')
                             else 'tomador')
@@ -312,8 +313,8 @@ def nfse_emitir_post(cliente_id):
         if recibo and str(linha['numero_dps']) == recibo:
             nota_num = f"série {linha['serie']} nº {linha['numero_dps']} (o número do recibo)"
         elif recibo:
-            nota_num = (f"série {linha['serie']} nº {linha['numero_dps']} — o recibo {recibo} é menor que o último número "
-                        f"já usado na série, então ficou só escrito na nota")
+            nota_num = (f"série {linha['serie']} nº {linha['numero_dps']} — o número {recibo} do recibo já é de outra nota "
+                        f"desta série (ou nunca passou por aqui), então ficou só escrito na nota")
         else:
             nota_num = f"série {linha['serie']} nº {linha['numero_dps']}"
         flash(f"Nota autorizada: {nota_num}"
