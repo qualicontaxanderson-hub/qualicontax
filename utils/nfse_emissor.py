@@ -35,6 +35,20 @@ from utils.integrations.nfse_adn import numeracao
 logger = logging.getLogger(__name__)
 
 FUSO = timezone(timedelta(hours=-3))
+#: Folga entre a hora que vai no XML e a hora real (07/12/2026). O ADN recusa com E0008 ("data de emissão
+#: posterior à data do processamento") quando o relógio dele está uns segundos atrás do nosso: nesse dia, toda
+#: DPS que chegou lá 2 s depois de marcada foi recusada e toda que chegou 3 s ou mais depois passou (7 recusas
+#: da Congonhas Park). Marcar 1 minuto antes não muda nada para ninguém e deixa de depender do relógio alheio.
+FOLGA_RELOGIO = timedelta(seconds=60)
+
+
+def agora_para_envio():
+    """Hora de Brasília, sem microssegundos, 1 minuto atrás — sem voltar para o dia anterior (a competência e a
+    numeração olham o dia; perto da meia-noite a folga encolhe até zero em vez de mudar a data)."""
+    agora = datetime.now(FUSO).replace(microsecond=0)
+    recuado = agora - FOLGA_RELOGIO
+    inicio_do_dia = agora.replace(hour=0, minute=0, second=0)
+    return recuado if recuado >= inicio_do_dia else inicio_do_dia
 
 
 class PedidoInvalido(Exception):
@@ -312,7 +326,7 @@ def emitir(pedido: Pedido, cfg: dict, usuario_id=None) -> dict:
         pedido.empresa_id, pedido.serie, cnpj_emitente=cert.cnpj, criado_por=usuario_id,
         origem=pedido.origem, fin_titulo_id=pedido.fin_titulo_id, dps_json=dps_json,
         numero_pedido=pedido.numero_pedido)
-    agora = datetime.now(FUSO).replace(microsecond=0)
+    agora = agora_para_envio()
     _gravar_rascunho(emitida_id, pedido, cfg, emissor, agora)
 
     try:
@@ -544,7 +558,7 @@ def cancelar_nota(nota_id: int, c_motivo, x_motivo, usuario_id=None) -> dict:
     sess = adn.abrir_sessao(cert)
     x509, chave_priv, _ = sess.material
     amb = int(n['ambiente'] or 1)
-    agora = datetime.now(FUSO).replace(microsecond=0)
+    agora = agora_para_envio()                    # mesma folga do E0008 no dhEvento do cancelamento
     xml, pid = EV.xml_pedido_cancelamento(n['chave_acesso'], cert.cnpj, amb, int(c_motivo), x_motivo, agora)
     assinado = EV.assinar_pedido(xml, pid, chave_priv, x509)
 
