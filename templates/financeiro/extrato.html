@@ -623,7 +623,7 @@ body.ex-selecionando .ex-barra-lote { display:flex; }
             <span>{{ 'Pagou' if l.valor >= 0 else 'Recebeu' }}{% if q.doc %} · {{ 'CPF' if q.doc | length == 11 else 'CNPJ' }} {{ doc_fmt(q.doc) }}{% endif %} · {{ q.antes }}{{ q.depois }}</span>
             {% else %}
             <b>{{ l.descricao }}</b>
-            <span class="mudo">o banco não disse quem{% if l.documento %} · id {{ l.documento[:18] }}{% endif %}</span>
+            <span class="mudo">{{ 'lançamento do próprio banco' if q.proprio else 'o banco não disse quem' }}{% if l.documento %} · id {{ l.documento[:18] }}{% endif %}</span>
             {% endif %}
             {% if rc and rc.tipo == 'baixa' %}
             <span class="xe-rec" title="Este dinheiro deu baixa na cobrança {{ rc.titulo_id }}"><i class="fas fa-check-circle"></i> Pagou a cobrança · {{ rc.nome or '' }}{% if rc.texto %} · {{ rc.texto }}{% endif %}{% if rc.venc %} · venc. {{ rc.venc.strftime('%d/%m') }}{% endif %}</span>

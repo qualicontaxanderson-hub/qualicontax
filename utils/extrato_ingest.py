@@ -585,6 +585,18 @@ def processar_lancamentos(dados, empresa_id, arquivo, usuario_id=None, origem='o
                 completar_pelo_ofx(empresa_id, dados['conta'], repetidos_doc)
             except Exception:
                 logger.exception('[extrato] completar pelo OFX o extrato da Efí falhou (segue).')
+    # BRADESCO pela API (07/12/2026): a linha de ontem entrou pelo grupo "do dia" sem a segunda linha
+    # (favorecido do boleto, "REM:" do Pix); hoje o período traz a mesma linha completa. Completa a
+    # gravada em vez de descartar a nova — senão o nome nunca chega à tela.
+    if sem_id_do_banco and novos:
+        try:
+            from utils.bradesco_extrato import completar_descricao
+            feitos = completar_descricao(empresa_id, dados['conta'], [l for _h, l in novos])
+            completados = {(f['data'], str(f['valor']), f.get('documento'), f['descricao']) for f in feitos}
+            novos = [(h, l) for h, l in novos
+                     if (l['data'], str(l['valor']), l.get('documento'), l['descricao']) not in completados]
+        except Exception:
+            logger.exception('[extrato] completar a descrição do Bradesco falhou (segue).')
     # Sem FITID, o que resta é data + valor — e é assim que o PDF e a planilha
     # do mesmo mês não repetem o que o OFX já lançou.
     novos, _repetidos_dv = ja_existe_por_data_valor(empresa_id, dados['conta'], novos,

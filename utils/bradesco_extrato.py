@@ -130,6 +130,48 @@ def ler(j, hoje=None):
     return out
 
 
+def completar_descricao(empresa_id, conta, linhas):
+    """A linha de ONTEM já está gravada, mas sem o nome: completa a descrição (e a chave) em vez de descartar.
+
+    07/12/2026 (Anderson: "No extrato do Bradesco não vem o nome do pagamento?"): o grupo "Lancamentos Dia" da API
+    traz o boleto pago como "PAGTO ELETRON COBRANCA" e a segunda linha VAZIA; no dia seguinte o período traz a mesma
+    linha com o favorecido ("PAGTO ELETRON COBRANCA DIPORT INDUSTRIA E COMERCIO DE A"). A importação gravava a
+    primeira e jogava a segunda fora como repetida (mesma data, valor e documento), e o nome nunca chegava à tela.
+
+    ``linhas``: lançamentos lidos pela API que a chave não achou gravados. Para cada um procura, na mesma conta,
+    a linha de mesma data, valor e documento cuja descrição é o COMEÇO da nova (só completa, nunca troca o
+    texto por outro) e grava a descrição inteira e a chave nova. Devolve os lançamentos completados."""
+    from utils.extrato_ingest import mesma_conta
+    from utils.ofx_parser import chave_dedup
+    from models.extrato_lancamento import ExtratoLancamento
+    feitos, usados = [], set()
+    for l in linhas:
+        nova = re.sub(r'\s+', ' ', str(l.get('descricao') or '')).strip()
+        doc = (l.get('documento') or '').lstrip('0')
+        if not nova or not doc:
+            continue
+        rows = _q("""SELECT id, conta, descricao, hash_dedup FROM extrato_lancamentos
+                      WHERE empresa_id = %s AND data = %s AND valor = %s
+                        AND TRIM(LEADING '0' FROM COALESCE(documento, '')) = %s
+                      ORDER BY id""", (empresa_id, l['data'], l['valor'], doc))
+        for r in rows:
+            if r['id'] in usados or not mesma_conta(r['conta'], conta):
+                continue
+            velha = re.sub(r'\s+', ' ', ExtratoLancamento.corrigir_acento(r['descricao'] or '')).strip()
+            if velha and len(velha) < len(nova) and nova.upper().startswith(velha.upper()):
+                h = chave_dedup(empresa_id, BANCO_NOME, conta, dict(l, descricao=nova), 0)
+                if ExtratoLancamento.hashes_existentes([h]):
+                    h = r['hash_dedup']
+                _x('UPDATE extrato_lancamentos SET descricao = %s, hash_dedup = %s WHERE id = %s',
+                   (nova[:500], h, r['id']))
+                usados.add(r['id'])
+                feitos.append(dict(l, id=r['id'], descricao_antes=velha))
+                break
+    if feitos:
+        logger.info('[bradesco-extrato] %s descrição(ões) completada(s) com o nome que o banco mandou depois', len(feitos))
+    return feitos
+
+
 def saldos_do_dia(lancs):
     """{data: saldo do banco no fim do dia} = o saldo depois do último lançamento de cada dia."""
     out = {}

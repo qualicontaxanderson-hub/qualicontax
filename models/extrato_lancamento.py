@@ -365,6 +365,14 @@ class ExtratoLancamento:
     _DOC_PONTUADO = re.compile(
         r'\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}')
 
+    #: Marcas do Bradesco atras das quais vem o nome (sem documento). ``fim`` e a data cortada do Pix.
+    _BRADESCO_NOME = [re.compile(p, re.I) for p in (
+        r'^(?P<antes>PIX .*?\b(?:REM|DES):\s*)(?P<nome>.+?)(?P<fim>\s+\d{2}/\d{0,2})?$',
+        r'^(?P<antes>TRANSF\.?\s*AUT(?:ORIZ)?\.?\s*(?:ENTRE\s+)?C/C\s*(?:P/\s*POUP\.?\s*)?)(?P<nome>[A-Za-zÀ-ÿ].*?)(?P<fim>)$',
+        r'^(?P<antes>TRANSF\s+CC\s+PARA\s+C[CP]\s+(?:PJ\s+)?)(?P<nome>[A-Za-zÀ-ÿ].*?)(?P<fim>)$',
+        r'^(?P<antes>PAGTO\s+ELETRON\s+COBRANCA\s+(?:\d{10,})?)(?P<nome>[A-Za-zÀ-ÿ].*?)(?P<fim>)$',
+    )]
+
     @staticmethod
     def ler_descricao(desc):
         """Quebra a descricao do banco em (documento, nome, antes).
@@ -404,6 +412,23 @@ class ExtratoLancamento:
                         'antes': cabeca[:corte + 3],
                         'depois': ' ' + d[m.start():].strip()}
 
+        # BRADESCO (07/12/2026, Anderson: "no extrato do Bradesco nao vem o
+        # nome?"): o banco nunca escreve CPF/CNPJ, so o nome, cortado em ~32
+        # letras, depois de uma marca fixa — 'PIX RECEBIDO REM: NOME 03/12',
+        # 'PIX ENVIADO DES: NOME 18/11', 'TRANSF.AUTORIZ.ENTRE C/C NOME',
+        # 'TRANSF.AUT.C/C P/POUP. NOME', 'TRANSF CC PARA CC NOME',
+        # 'PAGTO ELETRON COBRANCA 070358671101070201BRADESCO ADMIN' (o
+        # favorecido do boleto pago, as vezes colado num codigo). A data do
+        # fim ('03/12', '17/') fica em ``depois``.
+        for pad in ExtratoLancamento._BRADESCO_NOME:
+            m = pad.match(d)
+            if m:
+                nome = m.group('nome').strip(' -')
+                if len(re.sub(r'[^A-Za-zÀ-ÿ]', '', nome)) >= 3:
+                    fim = m.group('fim') or ''
+                    return {'doc': '', 'nome': nome, 'antes': d[:m.start('nome')].strip(),
+                            'depois': (' ' + fim.strip()) if fim.strip() else ''}
+
         # Sem CPF/CNPJ ainda pode haver nome: na tarifa de cobranca o codigo
         # do banco tem 9 digitos ("...COB000001 262005312 DISTRIBUIDORA DE
         # COMBUSTIVEIS SAARA"). Cai no ULTIMO bloco so-numeros; o que vem
@@ -415,7 +440,11 @@ class ExtratoLancamento:
         # '-6', '-22', '-0': digito verificador da conta, nao nome de gente.
         if rabo and len(re.sub(r'[^A-Za-zÀ-ÿ]', '', rabo)) >= 3:
             return {'doc': '', 'nome': rabo, 'antes': d[:ult.end()].strip(), 'depois': ''}
-        return {'doc': '', 'nome': '', 'antes': d, 'depois': ''}
+        # Tarifa, aplicacao/resgate automatico, encargos, parcela de
+        # emprestimo: nao ha outra parte — e o proprio banco (a tela diz
+        # "lancamento do proprio banco" em vez de "o banco nao disse quem").
+        proprio = bool(re.match(r'^(TARIFA|CESTA|APLIC|APL\.|RESG|RENTAB|ENCARGO|PARCELA OPER|IOF|JUROS|CREDITO JUROS|REND)', d, re.I))
+        return {'doc': '', 'nome': '', 'antes': d, 'depois': '', 'proprio': proprio}
 
     @staticmethod
     def corrigir_acento(texto):
