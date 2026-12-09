@@ -1551,6 +1551,25 @@ def extrato_importar():
                 flash(f'{arq.filename}: não consegui ler este arquivo — me mande '
                       'ele que eu ajusto o leitor.', 'danger')
                 continue
+            if formato == 'comprovante':
+                # 09/12/2026: comprovantes de boleto do Bradesco completam as linhas que a API trouxe
+                from utils.bradesco_comprovante import aplicar as _aplicar_comp
+                rc = _aplicar_comp(dados)
+                msg = (f"{arq.filename}: {len(dados['comprovantes'])} comprovante(s); "
+                       f"{len(rc['completados'])} linha(s) do extrato completada(s) com o nome de quem recebeu")
+                if rc['ja_estavam']:
+                    msg += f"; {rc['ja_estavam']} já estavam completas"
+                if rc['sem_linha']:
+                    msg += ('; ' + str(len(rc['sem_linha'])) + ' sem linha no extrato ainda (documento '
+                            + ', '.join(c['documento'] for c in rc['sem_linha'][:8]) + ')')
+                flash(msg, 'success' if rc['completados'] else 'warning')
+                registrar('escrita.comprovante_extrato', 'financeiro', tabela='extrato_lancamentos',
+                          depois={'arquivo': arq.filename,
+                                  'ja_estavam': rc['ja_estavam'],
+                                  'sem_linha': [c['documento'] for c in rc['sem_linha']],
+                                  'completados': [{'id': f['id'], 'antes': f['antes'], 'depois': f['depois']}
+                                                  for f in rc['completados']]})
+                continue
             if formato in ('pdf-senha', 'pdf-outro', 'csv-outro'):
                 flash(f'{arq.filename}: ' + ((dados or {}).get('motivo') or
                       'PDF com senha que não abriu com o CPF/CNPJ desta empresa.'), 'warning')

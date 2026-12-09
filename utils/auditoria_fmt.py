@@ -138,6 +138,7 @@ _HIST_VERBO = {
     'escrita.excluiu_titulo': 'excluiu um título',
     'escrita.cancelou_titulo': 'cancelou um título',
     'escrita.importou_extrato': 'importou extrato',
+    'escrita.comprovante_extrato': 'completou o extrato com comprovantes',
     'escrita.classificou_extrato': 'classificou lançamento do extrato',
     'escrita.conciliou_extrato': 'conciliou o extrato',
     'escrita.apagou_periodo_extrato': 'apagou um período do extrato',

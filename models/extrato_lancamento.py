@@ -407,10 +407,14 @@ class ExtratoLancamento:
             cabeca = d[:m.start()].rstrip(' -')
             corte = cabeca.rfind(' - ')
             if corte > 0:
+                # ``resto``: o que a tela escreve depois do CPF/CNPJ, sem repetir o numero (09/12/2026, comprovante
+                # do Bradesco: 'PAGTO ELETRON COBRANCA - NOME - CNPJ - boleto em nome de FULANO')
+                cauda = d[m.end():].strip(' -')
                 return {'doc': re.sub(r'\D', '', m.group(0)),
                         'nome': cabeca[corte + 3:].strip(),
                         'antes': cabeca[:corte + 3],
-                        'depois': ' ' + d[m.start():].strip()}
+                        'depois': ' ' + d[m.start():].strip(),
+                        'resto': cabeca[:corte].strip() + (' · ' + cauda if cauda else '')}
 
         # BRADESCO (07/12/2026, Anderson: "no extrato do Bradesco nao vem o
         # nome?"): o banco nunca escreve CPF/CNPJ, so o nome, cortado em ~32

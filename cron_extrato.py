@@ -193,6 +193,73 @@ def _gravar(formato, caminho, previa, empresa_id, usuario_id=None):
     return processar_ofx(caminho, empresa_id, usuario_id=usuario_id)
 
 
+#: Comprovante cuja linha não apareceu na API depois destes dias é arquivado mesmo assim (não fica rodando para sempre).
+COMPROVANTE_ESPERA_DIAS = 5
+
+
+def comprovantes(svc, origem, nome, previa, seco=False, usuario_id=None):
+    """Comprovantes de boleto do Bradesco (09/12/2026): completam a descrição das linhas que a API trouxe e rodam
+    nada mais: não classificam nem vinculam. Nunca criam lançamento. Linha que ainda não chegou: o arquivo FICA na _ENTRADA e tenta
+    de novo na próxima rodada; passados COMPROVANTE_ESPERA_DIAS da data do débito, arquiva assim mesmo.
+    Arquiva em EMPRESAS/{empresa}/FINANCEIRO/COMPROVANTES/{ano}/{mês}, com o nome original."""
+    import datetime as _dt
+    from utils.bradesco_comprovante import aplicar
+    from utils.atividade import registrar_agente
+    r = aplicar(previa, dry=seco)
+    comps = previa.get('comprovantes') or []
+    linha = {'arquivo': nome, 'formato': 'comprovante', 'comprovantes': len(comps),
+             'completados': len(r['completados']), 'ja_estavam': r['ja_estavam'],
+             'sem_linha': len(r['sem_linha'])}
+    hoje = _dt.date.today()
+    esperar = [c for c in r['sem_linha'] if (hoje - c['data']).days <= COMPROVANTE_ESPERA_DIAS]
+    if seco:
+        linha['resultado'] = 'SIMULACAO — nada gravado, nada movido'
+        return linha
+    if r['completados'] or r['ja_estavam'] or r['sem_linha']:
+        registrar_agente('escrita.comprovante_extrato', 'financeiro', usuario_id=usuario_id,
+                         usuario_nome=_ATOR_NOME, usuario_login=_ATOR_LOGIN, tabela='extrato_lancamentos',
+                         depois={'arquivo': nome, 'completados': [
+                                     {'id': f['id'], 'documento': f['documento'], 'antes': f['antes'],
+                                      'depois': f['depois']} for f in r['completados']],
+                                 'ja_estavam': r['ja_estavam'],
+                                 'sem_linha': [c['documento'] for c in r['sem_linha']]})
+    if esperar:
+        linha['resultado'] = (f"{len(esperar)} comprovante(s) ainda sem a linha no extrato; "
+                              'o arquivo fica na _ENTRADA e tenta de novo na próxima rodada')
+        return linha
+    # dono: a empresa das linhas achadas, senão a do CNPJ impresso no comprovante
+    from utils.db_helper import execute_query as _q
+    emp_id = next((f['empresa_id'] for f in r['completados']), None)
+    if not emp_id and r['ja_estavam']:
+        c0 = comps[0]
+        x = _q("""SELECT empresa_id FROM extrato_lancamentos WHERE data = %s AND valor = %s
+                    AND TRIM(LEADING '0' FROM COALESCE(documento, '')) = %s LIMIT 1""",
+               (c0['data'], -c0['valor'], c0['documento']), fetch=True, fetch_one=True) or {}
+        emp_id = x.get('empresa_id')
+    cli = None
+    if emp_id:
+        cli = _q('SELECT id, numero_cliente, nome_razao_social FROM clientes WHERE id = %s', (emp_id,),
+                 fetch=True, fetch_one=True)
+    if not cli and comps and comps[0].get('empresa_doc'):
+        from models.cliente import Cliente
+        cid = Cliente.index_cpf_cnpj().get(comps[0]['empresa_doc'])
+        if cid:
+            cli = _q('SELECT id, numero_cliente, nome_razao_social FROM clientes WHERE id = %s', (cid,),
+                     fetch=True, fetch_one=True)
+    if not cli:
+        linha['resultado'] = 'comprovante lido, mas não sei de que empresa é; ficou na _ENTRADA'
+        return linha
+    from utils.dropbox_sync import _build_empresa_folder
+    d = max(c['data'] for c in comps) if comps else hoje
+    pasta = svc._build_path('EMPRESAS', _build_empresa_folder(cli['numero_cliente'], cli['nome_razao_social']),
+                            'FINANCEIRO', 'COMPROVANTES', str(d.year), f'{d.month:02d}')
+    svc.ensure_folder(pasta)
+    ok = svc.move_file(origem, f'{pasta}/{nome}')
+    linha['resultado'] = ('comprovantes aplicados e arquivados' if ok
+                          else 'comprovantes aplicados; ARQUIVAMENTO FALHOU — o arquivo ficou na _ENTRADA')
+    return linha
+
+
 def _dono_pelo_pdf(previa):
     """Cliente cujo CPF é o do titular impresso no PDF, ou None."""
     cpf = (previa or {}).get('cpf')
@@ -271,6 +338,12 @@ def rodar(dryrun=None, limite=None):
             if not formato:
                 resumo['lidos'] -= 1
                 resumo['ignorados'] += 1
+                continue
+            if formato == 'comprovante':
+                linha = comprovantes(svc, origem, nome, previa, seco=seco)
+                resumo['completadas'] = resumo.get('completadas', 0) + linha['completados']
+                resumo['detalhes'].append(linha)
+                logger.info('[extrato] comprovantes: %s', linha['resultado'])
                 continue
             banco = banco_curto(previa.get('banco_id'), previa.get('banco'))
             if formato == 'ofx':
@@ -450,6 +523,9 @@ def processar_um(caminho_dropbox, usuario_id=None, senha_extra=None):
         return {'ok': False, 'motivo': (previa or {}).get('motivo') or 'arquivo que eu não sei ler'}
     if not formato:
         return {'ok': False, 'motivo': 'O arquivo abriu, mas não é um extrato que eu saiba ler.'}
+    if formato == 'comprovante':
+        x = comprovantes(svc, caminho_dropbox, nome, previa, usuario_id=usuario_id)
+        return {'ok': True, 'motivo': x['resultado'], 'formato': formato, 'comprovante': x}
     banco = banco_curto(previa.get('banco_id'), previa.get('banco'))
     if formato == 'ofx':
         cliente, motivo = identificar_empresa(

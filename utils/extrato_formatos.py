@@ -90,7 +90,8 @@ class ArquivoDesconhecido(Exception):
 def ler_arquivo(nome, dados, senhas=()):
     """(previa, formato).
 
-    formato: 'ofx' | 'csv' | 'planilha' | 'pdf' — leu. Marcadores quando não leu:
+    formato: 'ofx' | 'csv' | 'planilha' | 'pdf' — leu; 'comprovante' — comprovantes de boleto do Bradesco
+    (a previa é {'comprovantes': [...]}, sem 'lancamentos'). Marcadores quando não leu:
     'pdf-senha' (protegido, ninguém abriu), 'pdf-outro' (extrato de banco
     sem leitor), 'csv-outro' (CSV com colunas desconhecidas). Levanta
     ``ArquivoDesconhecido`` para o que não é extrato (DANFE, boleto...).
@@ -128,6 +129,11 @@ def _ler_pdf(dados, senhas):
     paginas = [p.get_text() for p in doc]
     if not paginas:
         raise ArquivoDesconhecido('pdf vazio')
+    # 09/12/2026: comprovante de boleto pago pelo Net Empresa NÃO é extrato — não cria lançamento,
+    # completa a linha que a API já trouxe (utils/bradesco_comprovante.py).
+    from utils.bradesco_comprovante import e_comprovante, ler as ler_comprovantes
+    if e_comprovante(paginas[0]):
+        return ler_comprovantes(paginas), 'comprovante'
     if e_extrato_c6(paginas[0]):
         return parse_pdf_c6(dados, senhas), 'pdf'
     if e_extrato_nubank(paginas[0]):
