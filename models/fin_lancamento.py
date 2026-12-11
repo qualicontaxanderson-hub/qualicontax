@@ -278,29 +278,32 @@ class FinLancamento:
     @staticmethod
     def criar(empresa_id, cliente_id, servico_id, descricao, quantidade, valor_unitario, destino, lancado_por,
               vencimento=None, observacao=None, competencia=None, com_nota=None, comissao_tipo=None, comissao_valor=None,
-              pagador_cliente_id=None):
+              pagador_cliente_id=None, origem='SERVICO'):
         q, vu, competencia, cv = FinLancamento._validar(empresa_id, destino, quantidade, valor_unitario, vencimento,
-                                                          competencia, comissao_tipo, comissao_valor, cliente_id)
+                                                          competencia, comissao_tipo, comissao_valor, cliente_id, origem=origem)
         return execute_query(
             """INSERT INTO fin_lancamentos (empresa_id, cliente_id, servico_id, descricao, quantidade, valor_unitario,
                    valor_total, destino, competencia, vencimento, observacao, lancado_por, com_nota,
-                   comissao_pedida_tipo, comissao_pedida_valor, pagador_cliente_id)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                   comissao_pedida_tipo, comissao_pedida_valor, pagador_cliente_id, origem)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (empresa_id, cliente_id, servico_id, (descricao or '')[:200], q, vu, (q * vu).quantize(Decimal('0.01')),
              destino, competencia, vencimento, observacao, lancado_por,
              None if com_nota is None else (1 if com_nota else 0), comissao_tipo, cv,
-             (pagador_cliente_id if destino == 'AVULSO' and pagador_cliente_id and int(pagador_cliente_id) != int(cliente_id) else None)), fetch=False)
+             (pagador_cliente_id if destino == 'AVULSO' and pagador_cliente_id and int(pagador_cliente_id) != int(cliente_id) else None),
+             origem if origem in ('SERVICO', 'COMISSAO') else 'SERVICO'), fetch=False)
 
     @staticmethod
-    def _validar(empresa_id, destino, quantidade, valor_unitario, vencimento, competencia, comissao_tipo, comissao_valor, cliente_id=None):
-        """As regras de um pedido (criar e editar usam as mesmas). Devolve (quantidade, valor, competência, comissão)."""
+    def _validar(empresa_id, destino, quantidade, valor_unitario, vencimento, competencia, comissao_tipo, comissao_valor, cliente_id=None, origem=None):
+        """As regras de um pedido (criar e editar usam as mesmas). Devolve (quantidade, valor, competência, comissão).
+        ``origem='COMISSAO'`` (11/12/2026): só a comissão, o cliente já pagou fora do sistema — não há boleto, logo
+        não há vencimento; o valor é o da comissão."""
         if destino not in DESTINOS:
             raise ValueError('Escolha se a cobrança é avulsa ou entra no mensal.')
         q = _d(quantidade or 1)
         vu = _d(valor_unitario)
         if q <= 0 or vu <= 0:
-            raise ValueError('Quantidade e valor precisam ser maiores que zero.')
-        if destino == 'AVULSO' and not vencimento:
+            raise ValueError('Informe o valor da comissão.' if origem == 'COMISSAO' else 'Quantidade e valor precisam ser maiores que zero.')
+        if destino == 'AVULSO' and not vencimento and origem != 'COMISSAO':
             raise ValueError('Informe o vencimento do boleto avulso.')
         if destino == 'MENSAL':
             # corte do mês: lote já emitido (ou o honorário desta empresa já fechado) empurra para a competência seguinte
@@ -319,7 +322,7 @@ class FinLancamento:
     @staticmethod
     def editar(lid, cliente_id, servico_id, descricao, valor_unitario, destino, vencimento=None, observacao=None,
                competencia=None, com_nota=None, comissao_tipo=None, comissao_valor=None, pagador_cliente_id=None,
-               parcelas=1, parcelas_datas=None, desconto=False):
+               parcelas=1, parcelas_datas=None, desconto=False, origem=None):
         """Quem pediu corrige o pedido enquanto ele aguarda aprovação ou depois de reprovado (25/11/2026 — Anderson:
         "quando o funcionário fizer um lançamento ele tem que ter o botão de edição até a aprovação e, mesmo que for
         revertida a aprovação, ele poderá editar novamente"). O pedido reprovado volta para "aguardando aprovação".
@@ -330,18 +333,20 @@ class FinLancamento:
         if (l.get('origem') == 'DESCONTO') != bool(desconto) or l.get('parcela'):
             raise ValueError('Altere pelo pedido do serviço: o desconto vai junto.')
         q, vu, competencia, cv = FinLancamento._validar(l['empresa_id'], destino, 1, valor_unitario, vencimento,
-                                                          competencia, comissao_tipo, comissao_valor, cliente_id)
+                                                          competencia, comissao_tipo, comissao_valor, cliente_id, origem=origem)
         n = max(1, min(int(parcelas or 1), 12))
         execute_query(
             """UPDATE fin_lancamentos SET cliente_id = %s, servico_id = %s, descricao = %s, quantidade = 1, valor_unitario = %s,
                    valor_total = %s, destino = %s, competencia = %s, vencimento = %s, observacao = %s, com_nota = %s,
                    comissao_pedida_tipo = %s, comissao_pedida_valor = %s, pagador_cliente_id = %s, parcelas = %s, parcelas_datas = %s,
+                   origem = COALESCE(%s, origem),
                    status = 'LANCADO', motivo = NULL, aprovado_por = NULL, aprovado_em = NULL
              WHERE id = %s AND status IN ('LANCADO', 'REPROVADO')""",
             (cliente_id, servico_id, (descricao or '')[:200], vu, (q * vu).quantize(Decimal('0.01')), destino, competencia,
              vencimento, observacao, None if com_nota is None else (1 if com_nota else 0), comissao_tipo, cv,
              (pagador_cliente_id if destino == 'AVULSO' and pagador_cliente_id and int(pagador_cliente_id) != int(cliente_id) else None),
-             n if n > 1 else None, ','.join(d.isoformat() for d in parcelas_datas) if (n > 1 and parcelas_datas) else None, lid), fetch=False)
+             n if n > 1 else None, ','.join(d.isoformat() for d in parcelas_datas) if (n > 1 and parcelas_datas) else None,
+             origem if origem in ('SERVICO', 'COMISSAO') else None, lid), fetch=False)
         return lid
 
     @staticmethod
@@ -351,6 +356,20 @@ class FinLancamento:
         só ganha se quem aprova der. ``base`` (19/11/2026): o valor líquido quando há desconto junto (comissão pelo líquido)."""
         if l.get('origem') == 'DESCONTO':
             return None, Decimal('0')
+        if l.get('origem') == 'COMISSAO':
+            # 11/12/2026 — Anderson: "Só escolhe empresa, serviço e coloca o valor da comissão": o cliente já pagou fora
+            # do sistema; não há boleto nem nota. O valor pedido É a comissão; quem aprova pode mandar outro valor fixo
+            # (ou %, lido sobre o valor pedido) ou zerar. A trava do catálogo não vale aqui: a pessoa pediu de propósito
+            # e quem aprova decide.
+            t = tipo or 'FIXO'
+            pedido = _d(l.get('comissao_pedida_valor') or l['valor_total'])
+            if t == 'SEM':
+                return None, Decimal('0')
+            if t == 'PCT' and valor is not None:
+                return None, (pedido * _d(valor) / 100).quantize(Decimal('0.01'))
+            if t == 'FIXO' and valor is not None:
+                return None, _d(valor)
+            return None, pedido
         if base is None:
             base = _d(l['valor_total']) - FinLancamento.desconto_total(l['id']) if l.get('id') else _d(l['valor_total'])
         l = dict(l, valor_total=max(_d(base), Decimal('0')))
@@ -469,6 +488,14 @@ class FinLancamento:
         if not l or l['status'] != 'LANCADO':
             raise ValueError('Só lançamento aguardando aprovação pode ser aprovado.')
         acordo, com = FinLancamento.comissao_calculada(l, comissao_tipo, comissao_valor)
+        if l.get('origem') == 'COMISSAO':
+            # 11/12/2026: só a comissão — nada a cobrar, o cliente já pagou fora do sistema. Aprovada, já fica
+            # "Pago · a fechar" (LIBERADA) para a pessoa pedir; o valor do pedido passa a ser o aprovado.
+            execute_query(
+                """UPDATE fin_lancamentos SET status = 'APROVADO', aprovado_por = %s, aprovado_em = NOW(), com_nota = 0,
+                       valor_unitario = %s, valor_total = %s, comissao_acordo_id = NULL, comissao_valor = %s, comissao_status = %s WHERE id = %s""",
+                (aprovado_por, com, com, com if com > 0 else None, 'LIBERADA' if com > 0 else 'SEM', lid), fetch=False)
+            return com
         if com > _d(l['valor_total']):
             raise ValueError('A comissão não pode ser maior que o valor cobrado.')
         execute_query(

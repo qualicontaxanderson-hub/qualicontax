@@ -212,6 +212,9 @@
 .ns-res .big { border:0; padding-top:10px; } .ns-res .big b { font-size:20px; color:#15803d; }
 .ns-aviso { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:11px; padding:9px 12px; font-size:12.5px; display:flex; gap:8px; line-height:1.4; }
 .ns-aviso.red { background:#fef2f2; border-color:#fecaca; color:#991b1b; } .ns-op.sem { opacity:.6; border-style:dashed; } .ns-op.sem small { color:#b91c1c; }
+/* 11/12/2026: "Só a comissão" — o cliente já pagou fora do sistema; nada é cobrado */
+.ns-ops-4 { grid-template-columns:repeat(4, minmax(0,1fr)); } .ns-op-c > i { color:#b45309; } .ns-op-c.on { border-color:#d97706; background:#fffbeb; box-shadow:0 0 0 3px #fef3c7; }
+.lm-t-com { background:#fef3c7; color:#92400e; }
 .ns-msg { color:#b91c1c; font-size:12.5px; font-weight:700; min-height:16px; }
 .ns-pe { display:flex; align-items:center; gap:10px; padding:13px 22px; background:#fff; border-top:1px solid #e6eeea; }
 .ns-pe-info { flex:1; font-size:12.5px; color:#64748b; min-width:0; }
@@ -296,7 +299,7 @@
 {% macro filtros(lista) %}
   {% set ns = namespace(n=0, b=0, m=0, p=0, d=0) %}{% set quem = {} %}
   {% for l in lista %}
-    {% if l.origem == 'DESCONTO' %}{% set ns.d = ns.d + 1 %}{% elif l.destino == 'MENSAL' %}{% set ns.m = ns.m + 1 %}{% elif 'nota' in (l.como or '') %}{% set ns.n = ns.n + 1 %}{% else %}{% set ns.b = ns.b + 1 %}{% endif %}
+    {% if l.origem == 'DESCONTO' %}{% set ns.d = ns.d + 1 %}{% elif l.origem == 'COMISSAO' %}{% elif l.destino == 'MENSAL' %}{% set ns.m = ns.m + 1 %}{% elif 'nota' in (l.como or '') %}{% set ns.n = ns.n + 1 %}{% else %}{% set ns.b = ns.b + 1 %}{% endif %}
     {% if (l.parcelas and l.parcelas > 1) or l.parcela %}{% set ns.p = ns.p + 1 %}{% endif %}
     {% set _ = quem.update({(l.lancado_por_nome or ''): quem.get(l.lancado_por_nome or '', 0) + 1}) %}
   {% endfor %}
@@ -321,17 +324,18 @@
 {% endmacro %}
 
 {% macro cartao(l, fase, pedir=False) %}
-{% set falhou = l.status == 'APROVADO' and l.destino == 'AVULSO' and not l.titulo_id and not l.carteira %}
+{% set falhou = l.status == 'APROVADO' and l.destino == 'AVULSO' and not l.titulo_id and not l.carteira and l.origem != 'COMISSAO' %}
 {% set cls = {'apr': 'tx-venc', 'cob': ('tx-fut' if l.destino == 'MENSAL' and l.status == 'APROVADO' else ('tx-venc' if falhou else 'tx-hoje')), 'pag': 'tx-ok', 'atr': 'tx-ina'}[fase] %}
 {% set adiantado = l.comissao_adiantada and not l.desconto_de and l.titulo_status != 'liquidado' %}{% set adiantavel = pedir and l.adiantavel %}
-{% set cc_ = 'D' if l.origem == 'DESCONTO' else ('M' if l.destino == 'MENSAL' else ('N' if 'nota' in (l.como or '') else 'B')) %}
+{% set cc_ = 'D' if l.origem == 'DESCONTO' else ('C' if l.origem == 'COMISSAO' else ('M' if l.destino == 'MENSAL' else ('N' if 'nota' in (l.como or '') else 'B'))) %}
 <div class="tx-c {{ cls }}{% if adiantavel %} marcavel adi{% endif %}{% if l.origem == 'DESCONTO' %} desc{% endif %}" id="l{{ l.id }}" data-cc="{{ cc_ }}" data-parc="{{ '1' if (l.parcelas and l.parcelas > 1) or l.parcela else '' }}" data-quem="{{ l.lancado_por_nome or '' }}" data-dt="{{ (l.titulo_vencimento or l.vencimento or l.competencia).isoformat() if (l.titulo_vencimento or l.vencimento or l.competencia) else '' }}" data-busca="{{ l.numero_cliente or '' }} {{ l.nome_razao_social }} {{ l.servico_nome }} {{ l.lancado_por_nome }}"{% if adiantavel %} data-v="{{ l.comissao_valor | float }}" onclick="lmMarcar(this)"{% endif %}>
   {% if adiantavel %}<input type="checkbox" name="lanc" value="{{ l.id if l.carteira else 'a' ~ l.id }}" hidden><span class="lm-ck"><i class="fas fa-check"></i></span>{% endif %}
   <div class="tx-c-top"><span class="tx-c-num">{{ l.numero_cliente or '—' }}</span><span class="tx-c-nome" title="{{ l.nome_razao_social }}">{{ l.nome_razao_social }}</span>{% if l.em_abertura %}<span class="tx-c-st" style="background:#fef3c7;border-color:#fde68a;color:#92400e;" title="A empresa está em abertura: sem CNPJ, a cobrança sai no CPF de quem pediu (Quem paga) ou espera o CNPJ"><i class="fas fa-rocket"></i> em abertura</span>{% endif %}</div>
-  <div class="tx-c-meio"><div><div class="tx-c-val">{% if l.origem == 'DESCONTO' %}− {% endif %}{{ l.valor_total | float | format_currency }}</div>
+  <div class="tx-c-meio"><div><div class="tx-c-val">{% if l.origem == 'DESCONTO' %}− {% endif %}{{ l.valor_total | float | format_currency }}{% if l.origem == 'COMISSAO' %} <small style="font-size:11px; font-weight:700; color:#92400e">comissão</small>{% endif %}</div>
     <div class="tx-c-desc">{{ l.descricao or l.servico_nome }}</div>
     {% if l.itens %}<div class="lm-itens">{% for i in l.itens %}<span>{{ i.descricao or i.servico_nome }} <b>{{ i.valor | float | format_currency }}</b></span>{% endfor %}</div>{% endif %}</div>
     <span class="tx-c-st">{% if fase == 'apr' %}<i class="fas fa-hourglass-half"></i> {{ 'pedido ' ~ l.lancado_em.strftime('%d/%m') if l.lancado_em else 'aguardando' }}
+      {% elif fase == 'pag' and l.origem == 'COMISSAO' %}<i class="fas fa-circle-check"></i> pago fora do sistema
       {% elif fase == 'pag' %}<i class="fas fa-circle-check"></i> pago
       {% elif fase == 'atr' %}<i class="fas fa-clock"></i> atrasado
       {% elif l.status == 'APROVADO' and l.destino == 'MENSAL' %}<i class="fas fa-calendar"></i> no lote de {{ l.competencia.strftime('%m/%Y') }}
@@ -340,7 +344,7 @@
   {% if l.destino == 'MENSAL' %}<span class="lm-venc mensal"><span class="dd"><i class="fas fa-calendar"></i></span>mensalidade de {{ l.competencia.strftime('%m/%Y') }}</span>
   {% elif l.titulo_vencimento or l.vencimento %}{% set vd = l.titulo_vencimento or l.vencimento %}<span class="lm-venc" data-venc="{{ vd.isoformat() }}" data-pago="{{ '1' if fase == 'pag' else '' }}" title="Vencimento"><span class="dd">{{ vd.strftime('%d') }}</span>vence {{ vd.strftime('%d/%m') }}<em></em></span>{% endif %}
   {% if falhou %}{% set mf = motivo_nfse(l.motivo_falha) %}<div class="lm-falha"><i class="fas fa-circle-exclamation"></i> {% if mf.texto %}<b>{{ mf.texto }}</b>{% if mf.cod %} <small>({{ mf.cod }})</small>{% endif %}<br>{{ mf.fazer or 'Corrija o que o governo apontou e emita de novo.' }}{% if mf.bruto and mf.texto != mf.bruto %}<br><small title="{{ mf.bruto }}">Texto do governo: {{ mf.bruto[:160] }}{{ '…' if mf.bruto|length > 160 }}</small>{% endif %}{% else %}A nota ou o boleto não saíram na aprovação.{% endif %}{% if aprov %} {{ 'Depois toque em Cobrar de novo.' if mf.texto else 'Corrija o cadastro e cobre de novo.' }}{% else %} Quem aprova vai cobrar de novo.{% endif %}</div>{% endif %}
-  <div style="margin-top:8px">{% if l.pagador_cliente_id %}<span class="lm-tipo lm-t-pag" title="Boleto e nota no nome de quem paga; o serviço é desta empresa"><i class="fas fa-hand-holding-dollar"></i> paga: {{ (l.pagador_num ~ ' · ' if l.pagador_num else '') ~ (l.pagador_nome or '') }}</span> {% endif %}{% if l.origem == 'DESCONTO' %}<span class="lm-tipo lm-t-desc"><i class="fas fa-tag"></i> desconto {{ 'na mensalidade' if l.desc_sobre == 'MENSAL' else 'sobre o serviço' }}</span> {% endif %}<span class="lm-tipo {{ 'lm-t-me' if l.destino == 'MENSAL' else 'lm-t-av' }}"><i class="fas {{ 'fa-calendar' if l.destino == 'MENSAL' else 'fa-barcode' }}"></i> {{ l.como }}</span>
+  <div style="margin-top:8px">{% if l.pagador_cliente_id %}<span class="lm-tipo lm-t-pag" title="Boleto e nota no nome de quem paga; o serviço é desta empresa"><i class="fas fa-hand-holding-dollar"></i> paga: {{ (l.pagador_num ~ ' · ' if l.pagador_num else '') ~ (l.pagador_nome or '') }}</span> {% endif %}{% if l.origem == 'DESCONTO' %}<span class="lm-tipo lm-t-desc"><i class="fas fa-tag"></i> desconto {{ 'na mensalidade' if l.desc_sobre == 'MENSAL' else 'sobre o serviço' }}</span> {% endif %}{% if l.origem == 'COMISSAO' %}<span class="lm-tipo lm-t-com" title="O cliente já pagou fora do sistema: nenhum boleto ou nota foi emitido; o valor é a comissão"><i class="fas fa-hand-holding-dollar"></i> Só a comissão · cliente pagou fora</span>{% else %}<span class="lm-tipo {{ 'lm-t-me' if l.destino == 'MENSAL' else 'lm-t-av' }}"><i class="fas {{ 'fa-calendar' if l.destino == 'MENSAL' else 'fa-barcode' }}"></i> {{ l.como }}</span>{% endif %}
     {% if l.parcelas and l.parcelas > 1 and not l.parcela %}<span class="lm-tipo lm-t-parc"><i class="fas fa-layer-group"></i> em {{ l.parcelas }}x de {{ ((l.valor_total | float) / l.parcelas) | format_currency }}</span>
     {% elif l.parcela %}<span class="lm-tipo lm-t-parc"><i class="fas fa-layer-group"></i> parcela {{ l.parcela }}/{{ l.parcelas }}</span>{% endif %}</div>
   {% if adiantavel %}<div class="lm-adi"><i class="fas fa-forward"></i> {{ 'Cliente em atraso.' if fase == 'atr' else 'O cliente ainda não pagou.' }} Marque para pedir a comissão adiantada; se não recebermos, ela é descontada dos próximos pedidos.</div>
@@ -387,7 +391,7 @@
       <div class="lm-mes-h"><span class="ic"><b>{{ NOMES[mm - 1][:3] if mm else '—' }}</b><small>{{ k[:4] if mm else '' }}</small></span>
         <h3>{{ (NOMES[mm - 1] | capitalize ~ ' de ' ~ k[:4]) if mm else 'Sem data' }}</h3>
         <span class="lm-mes-n"><b>{{ itens | length }}</b> lançamento{{ 's' if itens | length != 1 }}</span>
-        <span class="lm-mes-v">{{ itens | sum(attribute='valor_total') | float | format_currency }}</span></div>
+        <span class="lm-mes-v">{{ itens | rejectattr('origem', 'equalto', 'COMISSAO') | sum(attribute='valor_total') | float | format_currency }}</span></div>
       <div class="tx-grade">{% for l in itens %}{{ cartao(l, fase) }}{% endfor %}</div>
     </div>
   {% endfor %}
@@ -566,7 +570,7 @@
 <div class="ns-fundo" id="nsFundo"><div class="ns" role="dialog" aria-modal="true" aria-label="Nova solicitação">
   <header class="ns-cab"><span class="ns-logo"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="Qualicontax"></span>
     <div class="ns-tit"><b>{{ 'Nova cobrança' if aprov else 'Nova solicitação de cobrança' }}</b><span>{{ (eu.nome or '').split()[0] }} · {{ 'emite agora ou inclui na mensalidade — sem passar por aprovação' if aprov else 'vai para aprovação' }}</span></div>
-    <div class="ns-prev"><small>cliente vai pagar</small><b id="nsPv">R$ 0,00</b><span id="nsPc">escolha o serviço</span></div>
+    <div class="ns-prev"><small id="nsPvL">cliente vai pagar</small><b id="nsPv">R$ 0,00</b><span id="nsPc">escolha o serviço</span></div>
     <button type="button" class="ns-x" onclick="nsFechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></header>
   <form method="POST" action="{{ url_for('financeiro.lancamento_novo') }}" data-novo="{{ url_for('financeiro.lancamento_novo') }}" id="nsForm" style="display:contents">
   <input type="hidden" name="como" id="nsComo" value="BOLETO_NOTA"><input type="hidden" name="comissao_tipo" id="nsCt" value="{{ 'SEM' if aprov else 'PADRAO' }}">
@@ -585,20 +589,21 @@
       <button type="button" class="ns-op" data-v="BOLETO"><span class="ns-op-tag"><i class="fas fa-bolt"></i> agora</span><i class="fas fa-barcode"></i><b>Emitir só o boleto</b><small>sem nota (ex.: taxa que repassamos)</small></button>
       <button type="button" class="ns-op ns-op-m" data-v="MENSAL"><span class="ns-op-tag"><i class="fas fa-calendar"></i> no lote</span><i class="fas fa-calendar-plus"></i><b>Incluir na mensalidade</b><small>entra no boleto do mês, junto com o honorário</small></button></div></section>
     {% else %}
-    <section class="ns-b"><div class="ns-h"><i class="fas fa-route"></i> Como cobrar</div><div class="ns-ops" id="nsOps">
+    <section class="ns-b"><div class="ns-h"><i class="fas fa-route"></i> Como cobrar</div><div class="ns-ops ns-ops-4" id="nsOps">
       <button type="button" class="ns-op on" data-v="BOLETO_NOTA"><i class="fas fa-file-invoice-dollar"></i><b>Boleto + nota fiscal</b><small>cobrança própria, sai na aprovação</small></button>
       <button type="button" class="ns-op" data-v="BOLETO"><i class="fas fa-barcode"></i><b>Só boleto</b><small>sem nota (ex.: taxa que repassamos)</small></button>
-      <button type="button" class="ns-op" data-v="MENSAL"><i class="fas fa-calendar-plus"></i><b>Na mensalidade</b><small>entra no boleto do mês escolhido</small></button></div></section>
+      <button type="button" class="ns-op" data-v="MENSAL"><i class="fas fa-calendar-plus"></i><b>Na mensalidade</b><small>entra no boleto do mês escolhido</small></button>
+      <button type="button" class="ns-op ns-op-c" data-v="COMISSAO"><i class="fas fa-hand-holding-dollar"></i><b>Só a comissão</b><small>o cliente já pagou fora do sistema: nada é cobrado</small></button></div></section>
     {% endif %}
     <section class="ns-b"><div class="ns-h"><i class="fas fa-briefcase"></i> Serviço e valor</div><div class="ns-campos">
       <div class="ns-campo"><label>Serviço</label><select id="nsServ" name="servico_id" placeholder="Escolha o serviço"></select>
         <button type="button" class="ns-in ns-serv-bt vazio" id="nsServBt" onclick="nsServAbrir()"><span class="sg">?</span><span class="tx"><b>Escolher o serviço</b><small>toque para abrir a lista</small></span><i class="fas fa-chevron-right"></i></button></div>
-      <div class="ns-campo"><label>Valor</label><div class="ns-money"><span>R$</span><input class="ns-in" id="nsValor" name="valor" inputmode="numeric" placeholder="0,00" autocomplete="off"></div></div>
+      <div class="ns-campo"><label id="nsValorL">Valor</label><div class="ns-money"><span>R$</span><input class="ns-in" id="nsValor" name="valor" inputmode="numeric" placeholder="0,00" autocomplete="off"></div></div>
       {# 11/12/2026 — Anderson: "No lançamento não tem como lançar duas coisas?": mais serviços no mesmo pedido (um boleto, uma nota) #}
       <div class="ns-campo" id="nsXsBox" style="grid-column:1/-1"><div id="nsXs"></div>
         <button type="button" class="ns-add" id="nsXsAddBt" onclick="window.nsXsAdd()"><i class="fas fa-plus"></i> Adicionar outro serviço</button><span class="ns-xs-tot" id="nsXsTot" hidden></span></div>
       <div class="ns-campo" id="nsVencBox"><label>Vencimento do boleto</label><input class="ns-in" type="date" id="nsVenc" name="vencimento"></div>
-      <div class="ns-campo"><label>Parcelas</label><div class="ns-parc"><select class="ns-in" id="nsParc" name="parcelas">{% for k in range(1, 13) %}<option value="{{ k }}">{{ k }}x</option>{% endfor %}</select>
+      <div class="ns-campo" id="nsParcCampo"><label>Parcelas</label><div class="ns-parc"><select class="ns-in" id="nsParc" name="parcelas">{% for k in range(1, 13) %}<option value="{{ k }}">{{ k }}x</option>{% endfor %}</select>
         <span class="ns-seg" id="nsParcSeg">{% for k in [1, 2, 3, 4, 5, 6, 10, 12] %}<button type="button" data-v="{{ k }}"{{ ' class=on' if k == 1 }}>{{ k }}x</button>{% endfor %}</span><small id="nsParcTxt">à vista</small></div></div>
       <div class="ns-campo" id="nsParcBox" style="grid-column:1/-1" hidden><label>Data de cada parcela</label><div class="ns-pl" id="nsParcL"></div></div>
       {% if aprov and contas_cobranca %}
@@ -607,7 +612,7 @@
           <span>{{ logo_banco({'efi': '364', 'bradesco': '237', 'cora': '403'}.get(c.provedor, '364'), none, 30) }}<span class="nb"><b>{{ {'efi': 'Efí', 'bradesco': 'Bradesco', 'cora': 'Cora'}.get(c.provedor, c.provedor) }}</b></span></span></label>{% endfor %}</div></div>
       {% endif %}
       <div class="ns-campo" id="nsCompBox" hidden><label>Mensalidade de</label><select class="ns-in" id="nsComp" name="competencia"></select><span class="ns-seg wrap" id="nsCompSeg"></span><small id="nsCompObs" style="display:block; color:#b45309; font-size:12px; margin-top:6px" hidden></small></div>
-      <div class="ns-campo" style="grid-column:1/-1"><label>Texto da nota / do boleto</label><input class="ns-in ns-up" id="nsDesc" name="descricao" maxlength="200" placeholder="o nome do serviço"></div>
+      <div class="ns-campo" id="nsTextoCampo" style="grid-column:1/-1"><label>Texto da nota / do boleto</label><input class="ns-in ns-up" id="nsDesc" name="descricao" maxlength="200" placeholder="o nome do serviço"></div>
     </div></section>
     <section class="ns-b" id="nsDescBox"><div class="ns-h"><i class="fas fa-tag"></i> Desconto <em>opcional · sai no boleto como linha própria e fica no controle</em></div>
       <div class="ns-seg" id="nsDescSeg"><button type="button" data-v="" class="on">Sem desconto</button><button type="button" data-v="FIXO">Valor fixo</button><button type="button" data-v="PCT">Porcentagem</button></div>
@@ -622,7 +627,7 @@
         <input class="ns-in" id="nsCv" name="comissao_valor" inputmode="decimal" placeholder="%" hidden><b id="nsCr" style="color:#6d28d9"></b></div>
       <div class="ns-aviso" id="nsTrava" hidden style="margin-top:10px; background:#fef2f2; border-color:#fecaca; color:#991b1b"><i class="fas fa-lock"></i><span>Este serviço <b>nunca paga comissão</b> (trava das Regras de comissão).</span></div>
       <div class="ns-aviso" style="margin-top:10px"><i class="fas fa-circle-info"></i><span>A comissão é liberada quando o cliente pagar. Quem aprova pode ajustar; vale o valor aprovado. Taxa que só repassamos (ex.: Junta Comercial) não tem comissão.</span></div></section>
-    <section class="ns-b"><div class="ns-h"><i class="fas fa-comment"></i> {{ 'Observação' if aprov else 'Observação para quem aprova' }} <em>opcional</em></div><input class="ns-in ns-up" name="observacao" maxlength="250" placeholder="ex.: combinado com o cliente por telefone"></section>
+    <section class="ns-b"><div class="ns-h"><i class="fas fa-comment"></i> {{ 'Observação' if aprov else 'Observação para quem aprova' }} <em>opcional</em></div><input class="ns-in ns-up" name="observacao" id="nsObs" maxlength="250" placeholder="ex.: combinado com o cliente por telefone"></section>
   </div><aside class="ns-r">
     <section class="ns-b ns-res" id="nsRes"></section>
     <div class="ns-aviso"><i class="fas fa-stamp"></i><span id="nsAviso"></span></div>
@@ -635,7 +640,7 @@
 {# ── caixa: Aprovar (confere e, se quiser, ajusta a comissão) ── #}
 <div class="ns-fundo" id="apFundo"><div class="ns peq" role="dialog" aria-modal="true">
   <header class="ns-cab"><div class="ns-tit"><b>Aprovar solicitação</b><span id="apQuem"></span></div>
-    <div class="ns-prev"><small>cliente vai pagar</small><b id="apV"></b><span id="apComo"></span></div>
+    <div class="ns-prev"><small id="apVL">cliente vai pagar</small><b id="apV"></b><span id="apComo"></span></div>
     <button type="button" class="ns-x" onclick="apFechar()"><i class="fas fa-xmark"></i></button></header>
   <form method="POST" id="apForm" style="display:contents"><input type="hidden" name="comissao_tipo" id="apCt">
   <div class="ns-g"><div class="ns-f">
@@ -645,7 +650,7 @@
         <input class="ns-in" id="apCv" name="comissao_valor" inputmode="decimal" hidden><b id="apCr" style="color:#6d28d9"></b></div></section>
     {# 18/11/2026 — Anderson: "Quero alterar a data de vencimento... Tenho que ter essa prerrogativa" #}
     {# e também como cobrar ("Posso alterar tudo se é BOLETO + NF, só BOLETO ou alterar para a Mensalidade") #}
-    <section class="ns-b"><div class="ns-h"><i class="fas fa-file-invoice-dollar"></i> Como cobrar <em id="apComoPed"></em></div>
+    <section class="ns-b" id="apComoBox"><div class="ns-h"><i class="fas fa-file-invoice-dollar"></i> Como cobrar <em id="apComoPed"></em></div>
       <input type="hidden" name="como" id="apComoIn">
       <div class="ns-seg" id="apComoSeg"><button type="button" data-v="BOLETO_NOTA">Boleto + nota</button><button type="button" data-v="BOLETO">Só boleto</button><button type="button" data-v="MENSAL">Na mensalidade</button></div>
       <div class="ns-com" id="apVencBox" style="margin-top:12px"><label style="font-size:12.5px; font-weight:700; color:#334155">Vencimento</label><input class="ns-in" type="date" id="apVenc" name="vencimento"><span id="apVencObs" style="font-size:12.5px; color:#64748b"></span></div>
@@ -759,7 +764,7 @@
       valor: {{ l.valor_total | float }}, como: {{ l.como | tojson }}, por: {{ l.lancado_por_nome | tojson }}, venc: {{ ((l.vencimento.strftime('%d/%m/%Y')) if l.vencimento else '') | tojson }}, vi: {{ ((l.vencimento.isoformat()) if l.vencimento else '') | tojson }}, pc: {{ l.parcelas or 1 }}, pd: {{ (l.parcelas_datas or '') | tojson }}, cc: {{ ('MENSAL' if l.destino == 'MENSAL' else ('BOLETO_NOTA' if (l.emite_nota and (l.com_nota if l.com_nota is not none else l.emite_nota)) else 'BOLETO')) | tojson }}, nota: {{ 'true' if l.emite_nota else 'false' }}, ci: {{ (l.competencia.isoformat() if l.competencia else '') | tojson }},
       pt: {{ (l.comissao_pedida_tipo or 'PADRAO') | tojson }}, pv: {{ (l.comissao_pedida_valor | float) if l.comissao_pedida_valor else 0 }}, prev: {{ l.com_prev | float }}, trava: {{ 'true' if l.com_trava else 'false' }},
       cid: {{ l.cliente_id or 0 }}, orc: {{ l.orcamento_id or 0 }}, orcn: {{ (l.orcamento_numero or '') | tojson }}, obs: {{ (l.observacao or '') | tojson }},
-      its: {{ (l.its or []) | tojson }} }{{ ',' if not loop.last }}{% endfor %}
+      its: {{ (l.its or []) | tojson }}, oc: {{ 'true' if l.origem == 'COMISSAO' else 'false' }} }{{ ',' if not loop.last }}{% endfor %}
   };
   var URL_APROVAR = {{ url_for('financeiro.lancamento_aprovar', lid=999999) | tojson }}, URL_REPROVAR = {{ url_for('financeiro.lancamento_reprovar', lid=999999) | tojson }},
       URL_CANCELAR = {{ url_for('financeiro.lancamento_cancelar', lid=999999) | tojson }},
@@ -922,6 +927,22 @@
     apComo(l.cc);
     $('apSeg').querySelectorAll('button').forEach(function (b) { b.disabled = l.trava && b.dataset.v !== 'SEM'; });
     if (l.trava) { apSeg('SEM'); $('apPedida').innerHTML = '<i class="fas fa-lock"></i> serviço que nunca paga comissão'; }
+    // 11/12/2026: só a comissão — nada a cobrar; quem aprova só decide o valor da comissão
+    var oc = !!l.oc;
+    $('apComoBox').hidden = oc; $('apComoIn').disabled = oc; $('apVenc').disabled = oc || $('apVenc').disabled; $('apParc').disabled = oc; $('apComp').disabled = oc || $('apComp').disabled;
+    if ($('apBancoBox')) $('apBancoBox').hidden = oc || $('apBancoBox').hidden;
+    $('apSeg').querySelector('button[data-v="PCT"]').hidden = oc;
+    $('apVL').textContent = oc ? 'comissão pedida' : 'cliente vai pagar';
+    if (oc) {
+      $('apParc').value = '1'; $('apComo').textContent = 'Só a comissão · cliente pagou fora';
+      $('apPedida').textContent = 'pediu: ' + brl(l.valor) + ' · o cliente já pagou fora do sistema';
+      $('apRes').innerHTML = '<div class="ns-h"><i class="fas fa-eye"></i> O que vai acontecer</div><div><span>Cliente</span><b>' + esc((l.num ? l.num + ' · ' : '') + l.cli) + '</b></div>'
+        + '<div><span>Serviço</span><b>' + esc(l.serv) + '</b></div>'
+        + (l.obs ? '<div><span>Observação</span><b>' + esc(l.obs) + '</b></div>' : '')
+        + '<div><span>Cobrança</span><b>nenhuma: o cliente já pagou fora do sistema</b></div>'
+        + '<div class="big"><span>Comissão pedida</span><b>' + brl(l.valor) + '</b></div>';
+      $('apAviso').innerHTML = '<i class="fas fa-hand-holding-dollar"></i><span>Nada é emitido. Ao aprovar, a comissão fica <b>liberada</b> para ' + esc(l.por.split(' ')[0]) + ' pedir no fechamento, como as outras. Para negar, use Reprovar.</span>';
+    }
     $('apFundo').classList.add('on'); document.body.style.overflow = 'hidden';
   };
   function parcTxt(n, valor, ini, mensal) {
@@ -1182,7 +1203,20 @@
     if (trava) setCt('SEM'); else if (ct === 'SEM' && !D.aprovador) setCt('PADRAO');
   }
   function resumo() {
-    var c = cliente(), s = servico(), valor = (!s && dtipo && dsobre === 'MENSAL') ? 0 : nsTotal(), ds = desconto(valor, c), liq = Math.max(0, Math.round((valor - ds.valor) * 100) / 100), com = comissao(liq), a = acordo(s ? s.id : null);
+    var c = cliente(), s = servico();
+    if (como === 'COMISSAO') {           // 11/12/2026: só a comissão — o valor digitado é a comissão; nada é cobrado
+      var vc = num($('nsValor').value);
+      nsCliPinta(); nsPagPinta(); nsServPinta();
+      $('nsPv').textContent = brl(vc); $('nsPc').textContent = s ? 'o cliente já pagou fora do sistema' : 'escolha o serviço';
+      $('nsRes').innerHTML = '<div class="ns-h"><i class="fas fa-eye"></i> Resumo</div>'
+        + [['Cliente', c ? (c.num ? c.num + ' · ' : '') + c.nome : '—'], ['Cobrança', 'nenhuma: o cliente já pagou fora do sistema'], ['Serviço', s ? s.nome : '—']].map(function (x) { return '<div><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('')
+        + '<div class="big"><span>Sua comissão</span><b>' + brl(vc) + '</b></div>';
+      $('nsAviso').classList.remove('red'); $('nsEnviar').disabled = false;
+      $('nsAviso').innerHTML = nsEd ? 'Alterando o pedido <b>nº ' + nsEd.id + '</b>: ao salvar, ele volta para <b>Aguardando aprovação</b>. Nada é emitido.'
+        : 'Nenhum boleto ou nota sai: o cliente já pagou fora do sistema. Aprovado, a comissão de <b>' + brl(vc) + '</b> fica <b>liberada</b> para você pedir no fechamento. Quem aprova pode mudar o valor.';
+      return;
+    }
+    var valor = (!s && dtipo && dsobre === 'MENSAL') ? 0 : nsTotal(), ds = desconto(valor, c), liq = Math.max(0, Math.round((valor - ds.valor) * 100) / 100), com = comissao(liq), a = acordo(s ? s.id : null);
     var its = nsItens(), varios = its.length > 1;      // 11/12/2026: mais de um serviço no pedido
     $('nsXsBox').hidden = !s && !XS.length;
     if (s) { var ph = its.map(function (i) { return i.s.nome; }).join(' + '); $('nsDesc').placeholder = ph; }
@@ -1248,7 +1282,19 @@
     $('nsOps').querySelectorAll('.ns-op').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     $('nsVencBox').hidden = v === 'MENSAL'; $('nsCompBox').hidden = v !== 'MENSAL';
     if ($('nsBancoBox')) $('nsBancoBox').hidden = v === 'MENSAL';
+    nsSoCom(v === 'COMISSAO');
     resumo();
+  }
+  // 11/12/2026 — Anderson: "Só escolhe empresa, serviço e coloca o valor da comissão": some tudo o que é de cobrança
+  function nsSoCom(on) {
+    ['nsPagBox', 'nsParcCampo', 'nsTextoCampo', 'nsDescBox'].forEach(function (id) { var e = $(id); if (e) e.hidden = on; });
+    if (on) ['nsXsBox', 'nsVencBox', 'nsParcBox', 'nsCompBox'].forEach(function (id) { $(id).hidden = true; });   // desligando, setComo/resumo repõem
+    var cb = $('nsComBox'); if (cb && !D.aprovador) cb.hidden = on;
+    var nm = $('nsMail'); if (nm) nm.hidden = on || !nm.innerHTML;
+    $('nsValorL').textContent = on ? 'Valor da comissão' : 'Valor';
+    $('nsPvL').textContent = on ? 'sua comissão' : 'cliente vai pagar';
+    $('nsObs').placeholder = on ? 'como o cliente pagou (ex.: Pix direto para o escritório, dinheiro)' : 'ex.: combinado com o cliente por telefone';
+    if (on) { $('nsParc').value = '1'; }
   }
   function setCt(v) {
     ct = v; $('nsCt').value = v;
@@ -1309,7 +1355,7 @@
       onChange: function () {
         var s = servico(); nsServPinta();
         if (s) { if (s.valor && !num($('nsValor').value)) $('nsValor').value = brl(s.valor).replace('R$ ', ''); if (!$('nsDesc').value) $('nsDesc').placeholder = s.nome;
-                 if (como !== 'MENSAL' && !XS.length) setComo(s.nota ? 'BOLETO_NOTA' : 'BOLETO'); }
+                 if (como !== 'MENSAL' && como !== 'COMISSAO' && !XS.length) setComo(s.nota ? 'BOLETO_NOTA' : 'BOLETO'); }
         // 11/12/2026: trava de nota e de comissão olhando todos os serviços do pedido (o 1º e os seguintes)
         nsItensAplica();
         resumo();
@@ -1349,6 +1395,11 @@
       var soDesc = !!dtipo && dsobre === 'MENSAL' && !tsServ.getValue(), dd = desconto(soDesc ? 0 : nsTotal(), cliente());
       var xsFalta = '';           // 11/12/2026: cada serviço a mais precisa de serviço e valor
       XS.forEach(function (x, k) { if (xsFalta) return; if (!x.sid) xsFalta = 'Escolha o ' + (k + 2) + 'º serviço (ou tire a linha).'; else if (!(x.valor > 0)) xsFalta = 'Informe o valor do ' + (k + 2) + 'º serviço.'; });
+      if (como === 'COMISSAO') {       // 11/12/2026: só a comissão — cliente, serviço e o valor da comissão
+        var mc = !tsCli.getValue() ? 'Escolha o cliente.' : !tsServ.getValue() ? 'Escolha o serviço.' : !num($('nsValor').value) ? 'Informe o valor da comissão.' : '';
+        if (mc) { e.preventDefault(); $('nsMsg').textContent = mc; return; }
+        $('nsEnviar').disabled = true; $('nsEnviar').innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + (nsEd ? 'Salvando…' : 'Enviando…'); return;
+      }
       var m = !tsCli.getValue() ? 'Escolha o cliente.' : !nsMailOk ? nsMailFalta() : (!tsServ.getValue() && !soDesc) ? 'Escolha o serviço (ou marque o desconto "sobre a mensalidade").' : (tsServ.getValue() && !num($('nsValor').value)) ? 'Informe o valor.'
             : xsFalta ? xsFalta
             : (dtipo && !(dd.valor > 0)) ? 'Informe o valor do desconto.' : (dtipo && !dd.motivo) ? 'Diga o motivo do desconto.'

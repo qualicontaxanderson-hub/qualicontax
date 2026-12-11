@@ -175,6 +175,8 @@ def _fase(l, hoje):
         return 'apr'
     if l['status'] in ('REPROVADO', 'CANCELADO'):
         return None
+    if l.get('origem') == 'COMISSAO':
+        return 'pag'              # 11/12/2026: só a comissão — o cliente já pagou fora do sistema, não há cobrança
     if l.get('titulo_status') == 'liquidado':
         return 'pag'
     if l['status'] == 'FATURADO' and l.get('titulo_vencimento') and l['titulo_vencimento'] < hoje:
@@ -184,6 +186,8 @@ def _fase(l, hoje):
 
 def _como(l):
     """Como o cliente é cobrado: 'Boleto + nota', 'Só boleto' ou 'Mensalidade 11/2026'."""
+    if l.get('origem') == 'COMISSAO':
+        return 'Só a comissão'
     if l['destino'] == 'MENSAL':
         return 'Mensalidade ' + l['competencia'].strftime('%m/%Y')
     return 'Boleto + nota' if _sai_na_nota(l) else 'Só boleto'
@@ -240,7 +244,7 @@ def _dados_edicao(l, aprov):
         return None
     return {'id': l['id'], 'status': l['status'], 'cliente_id': l['cliente_id'], 'pagador': l.get('pagador_cliente_id') or '',
             'servico_id': l['servico_id'], 'valor': float(l['valor_total'] or 0),
-            'como': 'MENSAL' if l['destino'] == 'MENSAL' else ('BOLETO_NOTA' if _sai_na_nota(l) else 'BOLETO'),
+            'como': 'COMISSAO' if l.get('origem') == 'COMISSAO' else ('MENSAL' if l['destino'] == 'MENSAL' else ('BOLETO_NOTA' if _sai_na_nota(l) else 'BOLETO')),
             'vencimento': l['vencimento'].isoformat() if l.get('vencimento') else '', 'competencia': l['competencia'].isoformat() if l.get('competencia') else '',
             'parcelas': int(l.get('parcelas') or 1), 'datas': [d for d in (l.get('parcelas_datas') or '').split(',') if d],
             'descricao': l.get('descricao') or '', 'observacao': l.get('observacao') or '',
@@ -277,7 +281,7 @@ def _sinal_lancamentos():
         if not _aprovador():
             return {}
         r = execute_query("""SELECT COUNT(*) n FROM fin_lancamentos
-                              WHERE empresa_id = %s AND status = 'LANCADO' AND origem = 'SERVICO'""",
+                              WHERE empresa_id = %s AND status = 'LANCADO' AND origem IN ('SERVICO', 'COMISSAO')""",
                           (EMP,), fetch=True, fetch_one=True)
         return {'lanc_sinal': int((r or {}).get('n') or 0)}
     except Exception:
@@ -304,7 +308,7 @@ def lancamentos():
     usuario_dre.comissoes_pelo_extrato()
     quem = None if aprov else _eu().id
     # quem aprova vê também a comissão de indicação dos outros (a carteira do Guilherme entra pelos cartões próprios, abaixo)
-    todos = FinLancamento.listar(EMP, lancado_por=quem, origem=None if not aprov else ('SERVICO', 'DESCONTO', 'INDICACAO'), limite=1500)
+    todos = FinLancamento.listar(EMP, lancado_por=quem, origem=None if not aprov else ('SERVICO', 'DESCONTO', 'INDICACAO', 'COMISSAO'), limite=1500)
     grupos = {k: [] for k in FASES}
     fora = []
     for l in todos:
@@ -319,7 +323,7 @@ def lancamentos():
         l['its'] = [[i['descricao'] or i['servico_nome'], float(i['valor'] or 0), 1 if i['emite_nota'] else 0] for i in l['itens']]   # para a caixa de aprovar
     for l in grupos['apr']:      # quanto a comissão dá se aprovar como foi pedida (e se o serviço é travado)
         l['com_prev'] = float(FinLancamento.comissao_calculada(l)[1])
-        l['com_trava'] = FinLancamento.travado(l)
+        l['com_trava'] = False if l.get('origem') == 'COMISSAO' else FinLancamento.travado(l)     # só a comissão: quem aprova decide
     # 25/11/2026: quem pediu corrige o pedido até a aprovação e depois de reprovado — os dados para a caixa já preenchida
     for l in grupos['apr'] + fora:
         l['ed'] = _dados_edicao(l, aprov)
@@ -333,7 +337,7 @@ def lancamentos():
     cart = _carteira_cartoes(_eu().id, getattr(_eu(), 'nome', ''), hoje)
     for c in cart:
         grupos[c['fase']].append(c)
-    soma = lambda ls: sum(float(x['valor_total'] or 0) for x in ls)
+    soma = lambda ls: sum(float(x['valor_total'] or 0) for x in ls if x.get('origem') != 'COMISSAO')     # só a comissão não é cobrança
     meus_com = [l for l in todos if l.get('comissao_status') in ('LIBERADA', 'FECHADA', 'PAGA', 'AGUARDANDO')
                 and (aprov is False or l['lancado_por'] == _eu().id)] + cart
     liberadas = [l for l in meus_com if l['comissao_status'] == 'LIBERADA' and l['lancado_por'] == _eu().id]
@@ -927,8 +931,27 @@ def _pedido_do_form(f):
     cliente_id = f.get('cliente_id', type=int)
     servico_id = f.get('servico_id', type=int)
     como = f.get('como') or 'BOLETO_NOTA'
-    if como not in ('BOLETO_NOTA', 'BOLETO', 'MENSAL'):
+    if como not in ('BOLETO_NOTA', 'BOLETO', 'MENSAL', 'COMISSAO'):
         raise ValueError('Escolha como cobrar.')
+    if como == 'COMISSAO':
+        # 11/12/2026 — Anderson: "Não haverá cobrança do cliente, ele já pagou de outra maneira... Só escolhe empresa,
+        # serviço e coloca o valor da comissão e aparece pra aprovar". Nada de boleto, nota, vencimento, parcelas,
+        # desconto, quem paga ou cadastro para a cobrança: o valor digitado é a comissão pedida.
+        if not cliente_id:
+            raise ValueError('Escolha o cliente.')
+        if not servico_id:
+            raise ValueError('Escolha o serviço.')
+        s = execute_query('SELECT id, nome, COALESCE(emite_nota, 1) AS emite_nota, comissao_tipo FROM nfse_servicos WHERE id = %s AND empresa_id = %s',
+                          (servico_id, EMP), fetch=True, fetch_one=True)
+        if not s:
+            raise ValueError('Serviço inválido.')
+        valor = _dec(f.get('valor'))
+        if valor <= 0:
+            raise ValueError('Informe o valor da comissão.')
+        return {'cliente_id': cliente_id, 'servico_id': servico_id, 'como': como, 'destino': 'AVULSO', 'desc': None, 'so_desconto': False,
+                's': s, 'comp': None, 'venc': None, 'valor': valor, 'pagador': None, 'dv': None,
+                'itens': [{'servico_id': s['id'], 'nome': s['nome'], 'valor': valor, 'emite_nota': False, 'travado': False}],
+                'texto': s['nome'], 'sem_nota': True, 'travado': False, 'origem': 'COMISSAO'}
     destino = 'MENSAL' if como == 'MENSAL' else 'AVULSO'
     desc = _desconto_do_form(f)          # 19/11/2026: Desconto junto (sobre o serviço) ou só o desconto (na mensalidade)
     if not cliente_id:
@@ -996,7 +1019,7 @@ def _pedido_do_form(f):
             # o texto padrão da nota/boleto, a nota (algum serviço entra) e a trava de comissão (todos travados) do pedido inteiro
             'texto': ' + '.join(i['nome'] for i in itens) if itens else (s['nome'] if s else ''),
             'sem_nota': bool(itens) and not any(i['emite_nota'] for i in itens),
-            'travado': bool(itens) and all(i['travado'] for i in itens)}
+            'travado': bool(itens) and all(i['travado'] for i in itens), 'origem': 'SERVICO'}
 
 
 @financeiro.route('/financeiro/lancamentos/novo', methods=['POST'])
@@ -1012,13 +1035,14 @@ def lancamento_novo():
         lid = did = None
         n, datas = 1, None
         if servico_id:
+            so_com = p['origem'] == 'COMISSAO'          # 11/12/2026: só a comissão — o valor pedido é a comissão (FIXO)
             lid = FinLancamento.criar(EMP, cliente_id, servico_id, (f.get('descricao') or p['texto']).strip() or p['texto'],
                                       Decimal('1'), valor, destino, _eu().id, vencimento=venc,
                                       observacao=(f.get('observacao') or '').strip() or None, competencia=comp,
-                                      com_nota=None if destino == 'MENSAL' else (como == 'BOLETO_NOTA' and not p['sem_nota']),
-                                      comissao_tipo='SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO'),
-                                      comissao_valor=None if p['travado'] else (f.get('comissao_valor') or None),
-                                      pagador_cliente_id=pagador)
+                                      com_nota=False if so_com else (None if destino == 'MENSAL' else (como == 'BOLETO_NOTA' and not p['sem_nota'])),
+                                      comissao_tipo='FIXO' if so_com else ('SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO')),
+                                      comissao_valor=valor if so_com else (None if p['travado'] else (f.get('comissao_valor') or None)),
+                                      pagador_cliente_id=pagador, origem=p['origem'])
             FinLancamento.gravar_itens(lid, p['itens'])        # 11/12/2026: 2+ serviços viram linhas do pedido
             _marcar_pelo_admin(lid)
             n = _parcelas_do_form(f)
@@ -1066,7 +1090,10 @@ def lancamento_novo():
                   else ('Incluído na mensalidade de %s de %s%s: sai no boleto do lote do mês.' % (', '.join(p['competencia'].strftime('%m/%Y') for p in parcelas), l['nome_razao_social'],
                                                                                               (' com desconto de R$ %s' % dv) if dv else '')), 'success')
             return redirect(url_for('financeiro.lancamentos', aba='cob'))
-        flash('Solicitação enviada: %s · %s%s. aprovada, a cobrança sai.' % (l['nome_razao_social'], _como(l), (' · desconto de R$ %s' % dv) if dv else ''), 'success')
+        if l.get('origem') == 'COMISSAO':
+            flash('Pedido de comissão enviado: %s · %s · R$ %s. Aprovado, a comissão fica liberada para você pedir.' % (l['nome_razao_social'], l['servico_nome'], l['valor_total']), 'success')
+        else:
+            flash('Solicitação enviada: %s · %s%s. aprovada, a cobrança sai.' % (l['nome_razao_social'], _como(l), (' · desconto de R$ %s' % dv) if dv else ''), 'success')
     except (ValueError, InvalidOperation) as e:
         flash(str(e) if isinstance(e, ValueError) else 'Valor inválido.', 'danger')
     return redirect(url_for('financeiro.lancamentos', aba='apr'))
@@ -1084,7 +1111,7 @@ def _contas_cobranca():
 
 def _sem_cobranca(l):
     """Lançamento avulso aprovado que ficou sem cobrança: a nota foi rejeitada ou o boleto não saiu na aprovação."""
-    return l.get('status') == 'APROVADO' and l.get('destino') == 'AVULSO' and not l.get('titulo_id') and not l.get('carteira')
+    return l.get('status') == 'APROVADO' and l.get('destino') == 'AVULSO' and not l.get('titulo_id') and not l.get('carteira') and l.get('origem') != 'COMISSAO'
 
 
 def _motivo_da_falha(l):
@@ -1386,6 +1413,9 @@ def _aprovar_e_cobrar(lid, usuario_id, ct=None, cv=None, n=1, conta_id=None, dat
     Devolve (lista de lançamentos, comissão total, ok, mensagens)."""
     l = FinLancamento.get(lid)
     acordo, com = FinLancamento.comissao_calculada(l, ct, cv)
+    if l.get('origem') == 'COMISSAO':       # 11/12/2026: só a comissão — nada a cobrar, uma linha só, já liberada
+        com = FinLancamento.aprovar(lid, usuario_id, comissao_tipo=ct, comissao_valor=cv)
+        return [FinLancamento.get(lid)], com, True, []
     if com > Decimal(str(l['valor_total'])):
         raise ValueError('A comissão não pode ser maior que o valor cobrado.')
     if n > 1 and not l.get('parcela'):
@@ -1420,7 +1450,7 @@ def lancamento_aprovar(lid):
     # 18/11/2026 — quem aprova acerta como cobrar e o vencimento antes de emitir (Anderson: "Tenho que ter essa
     # prerrogativa" e "Posso alterar tudo se é BOLETO + NF, só BOLETO ou alterar para a Mensalidade")
     como = request.form.get('como')
-    if l['status'] == 'LANCADO' and como in ('BOLETO_NOTA', 'BOLETO', 'MENSAL'):
+    if l['status'] == 'LANCADO' and como in ('BOLETO_NOTA', 'BOLETO', 'MENSAL') and l.get('origem') != 'COMISSAO':
         try:
             if como == 'MENSAL':
                 if not _contrato_ativo(l['cliente_id']):
@@ -1469,7 +1499,10 @@ def lancamento_aprovar(lid):
                       'destino': l['destino'], 'comissao': str(com), 'lancado_por': l['lancado_por_nome'],
                       'parcelas': len(parcelas)})
     _orcamento_apos(l, 'aprovado', ok=ok if l['destino'] == 'AVULSO' else None)
-    if l['destino'] == 'AVULSO':
+    if l.get('origem') == 'COMISSAO':
+        flash(('Aprovado: comissão de R$ %s liberada para %s pedir (o cliente já pagou fora do sistema).' % (com, l['lancado_por_nome'])) if com > 0
+              else 'Aprovado sem comissão.', 'success')
+    elif l['destino'] == 'AVULSO':
         for m in msgs:
             flash(m, 'success' if ok else 'warning')
         if not ok:
@@ -1573,12 +1606,13 @@ def lancamento_editar(lid):
                  'desconto': str(FinLancamento.desconto_total(lid) or ''), 'status': l['status'], 'motivo': l.get('motivo')}
         n = _parcelas_do_form(f)
         datas = _datas_parcelas(f, n, destino == 'MENSAL')
+        so_com = p['origem'] == 'COMISSAO'              # 11/12/2026: só a comissão (pode virar cobrança e vice-versa ao alterar)
         FinLancamento.editar(lid, p['cliente_id'], p['servico_id'], (f.get('descricao') or p['texto']).strip() or p['texto'], p['valor'], destino,
                              vencimento=p['venc'], observacao=(f.get('observacao') or '').strip() or None, competencia=p['comp'],
-                             com_nota=None if destino == 'MENSAL' else (p['como'] == 'BOLETO_NOTA' and not p['sem_nota']),
-                             comissao_tipo='SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO'),
-                             comissao_valor=None if p['travado'] else (f.get('comissao_valor') or None),
-                             pagador_cliente_id=p['pagador'], parcelas=n, parcelas_datas=datas)
+                             com_nota=False if so_com else (None if destino == 'MENSAL' else (p['como'] == 'BOLETO_NOTA' and not p['sem_nota'])),
+                             comissao_tipo='FIXO' if so_com else ('SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO')),
+                             comissao_valor=p['valor'] if so_com else (None if p['travado'] else (f.get('comissao_valor') or None)),
+                             pagador_cliente_id=p['pagador'], parcelas=1 if so_com else n, parcelas_datas=None if so_com else datas, origem=p['origem'])
         FinLancamento.gravar_itens(lid, p['itens'])            # 11/12/2026: as linhas do pedido acompanham a alteração
         _marcar_pelo_admin(lid)
         # o desconto pedido junto acompanha: corrige o que existe, cria se passou a ter, retira se saiu
