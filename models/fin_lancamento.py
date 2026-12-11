@@ -488,6 +488,10 @@ class FinLancamento:
                 com = _d(a['valor']) - com * (parcelas - 1)
         if com <= 0:
             return None
+        # 11/12/2026 — Anderson: "será só sobre a mensalidade; se tiver algo a mais não é pago comissão": a indicação é a
+        # mensalidade do contrato, não o boleto (que pode levar 13º, serviço lançado ou desconto) — o cartão mostra a mensalidade
+        if a['base'] == 'INDICACAO' and a['tipo'] == 'FIXO':
+            valor_honorarios = a['valor']
         if a['base'] == 'HONORARIOS':
             desc = 'Comissão sobre honorários · ' + competencia.strftime('%m/%Y')
         elif parcelas > 1:
