@@ -459,29 +459,81 @@ class FinLancamento:
                   AND vigencia_inicio <= %s AND (vigencia_fim IS NULL OR vigencia_fim >= %s)""",
             (cliente_id, competencia, competencia), fetch=True) or []
         for a in acordos:
-            ja = execute_query('SELECT id FROM fin_lancamentos WHERE comissao_acordo_id = %s AND competencia = %s',
-                               (a['id'], competencia), fetch=True)
-            if ja:
-                continue
-            if a['base'] == 'INDICACAO':
-                n = execute_query('SELECT COUNT(*) n FROM fin_lancamentos WHERE comissao_acordo_id = %s', (a['id'],), fetch=True, fetch_one=True)['n']
-                if n >= int(a.get('parcelas') or 1):
-                    continue
-            com = FinComissaoAcordo.calcular(a, valor_honorarios)
-            if a['base'] == 'INDICACAO' and a['tipo'] == 'FIXO' and int(a.get('parcelas') or 1) > 1:
-                com = (_d(a['valor']) / int(a['parcelas'])).quantize(Decimal('0.01'))
-            if com <= 0:
-                continue
-            lid = execute_query(
-                """INSERT INTO fin_lancamentos (empresa_id, cliente_id, servico_id, descricao, quantidade, valor_unitario, valor_total,
-                       destino, origem, competencia, status, lancado_por, aprovado_por, aprovado_em, titulo_id, nfse_id, boleto_id, lote_id,
-                       comissao_acordo_id, comissao_valor, comissao_status)
-                   VALUES (%s, %s, 1, %s, 1, %s, %s, 'MENSAL', %s, %s, 'FATURADO', %s, %s, NOW(), %s, %s, %s, %s, %s, %s, 'AGUARDANDO')""",
-                (empresa_id, cliente_id, ('Comissão sobre honorários' if a['base'] == 'HONORARIOS' else 'Indicação de cliente') + ' · ' + competencia.strftime('%m/%Y'),
-                 _d(valor_honorarios), _d(valor_honorarios), a['base'], competencia, a['usuario_id'], a.get('aprovado_por') or a['usuario_id'],
-                 titulo_id, nfse_id, boleto_id, lote_id, a['id'], com), fetch=False)
-            criados.append(lid)
+            lid = FinLancamento.gravar_comissao_acordo(a, empresa_id, cliente_id, competencia, titulo_id, valor_honorarios,
+                                                       lote_id=lote_id, nfse_id=nfse_id, boleto_id=boleto_id)
+            if lid:
+                criados.append(lid)
         return criados
+
+    @staticmethod
+    def gravar_comissao_acordo(a, empresa_id, cliente_id, competencia, titulo_id, valor_honorarios, lote_id=None, nfse_id=None, boleto_id=None):
+        """UMA comissão de acordo (HONORARIOS = carteira; INDICACAO = primeira mensalidade de quem trouxe o cliente) para a
+        mensalidade desta competência. Idempotente: acordo × competência grava uma vez; a indicação para quando completa as
+        parcelas (11/12/2026 — Anderson: "a opção da Comissão integral ou parcelado, aí já ficaria integrado com a mensalidade
+        e ia aparecer igual as outras comissões"). Devolve o id do lançamento novo ou None."""
+        ja = execute_query('SELECT id FROM fin_lancamentos WHERE comissao_acordo_id = %s AND competencia = %s',
+                           (a['id'], competencia), fetch=True)
+        if ja:
+            return None
+        parcelas = int(a.get('parcelas') or 1)
+        feitas = 0
+        if a['base'] == 'INDICACAO':
+            feitas = execute_query('SELECT COUNT(*) n FROM fin_lancamentos WHERE comissao_acordo_id = %s', (a['id'],), fetch=True, fetch_one=True)['n']
+            if feitas >= parcelas:
+                return None
+        com = FinComissaoAcordo.calcular(a, valor_honorarios)
+        if a['base'] == 'INDICACAO' and a['tipo'] == 'FIXO' and parcelas > 1:
+            com = (_d(a['valor']) / parcelas).quantize(Decimal('0.01'))
+            if feitas == parcelas - 1:                       # a última parcela leva a diferença dos centavos
+                com = _d(a['valor']) - com * (parcelas - 1)
+        if com <= 0:
+            return None
+        if a['base'] == 'HONORARIOS':
+            desc = 'Comissão sobre honorários · ' + competencia.strftime('%m/%Y')
+        elif parcelas > 1:
+            desc = 'Comissão da primeira mensalidade · parcela %d/%d · %s' % (feitas + 1, parcelas, competencia.strftime('%m/%Y'))
+        else:
+            desc = 'Comissão da primeira mensalidade · ' + competencia.strftime('%m/%Y')
+        return execute_query(
+            """INSERT INTO fin_lancamentos (empresa_id, cliente_id, servico_id, descricao, quantidade, valor_unitario, valor_total,
+                   destino, origem, competencia, status, lancado_por, aprovado_por, aprovado_em, titulo_id, nfse_id, boleto_id, lote_id,
+                   comissao_acordo_id, comissao_valor, comissao_status)
+               VALUES (%s, %s, 1, %s, 1, %s, %s, 'MENSAL', %s, %s, 'FATURADO', %s, %s, NOW(), %s, %s, %s, %s, %s, %s, 'AGUARDANDO')""",
+            (empresa_id, cliente_id, desc[:200], _d(valor_honorarios), _d(valor_honorarios), a['base'], competencia, a['usuario_id'],
+             a.get('aprovado_por') or a['usuario_id'], titulo_id, nfse_id, boleto_id, lote_id, a['id'], com), fetch=False)
+
+    @staticmethod
+    def indicacoes_pendentes(acordo_id=None, empresa_id=2):
+        """Indicação cuja mensalidade JÁ SAIU (o lote rodou antes do acordo existir, ou o honorário foi cobrado fora do lote):
+        acha as mensalidades da empresa a partir do mês de início e grava a comissão que falta, da mais antiga para a mais
+        nova, até completar as parcelas. O lote cuida dos meses seguintes; aqui é a rede de segurança. Devolve os ids novos."""
+        cond, params = ["a.base = 'INDICACAO' AND a.ativo = 1"], []
+        if acordo_id:
+            cond.append('a.id = %s'); params.append(acordo_id)
+        acordos = execute_query(
+            f"""SELECT a.* FROM fin_comissao_acordos a
+                 WHERE {' AND '.join(cond)}
+                   AND (SELECT COUNT(*) FROM fin_lancamentos l WHERE l.comissao_acordo_id = a.id) < COALESCE(a.parcelas, 1)""",
+            tuple(params), fetch=True) or []
+        novos = []
+        for a in acordos:
+            tits = execute_query(
+                """SELECT t.id, t.competencia, t.valor FROM fin_titulos t LEFT JOIN fin_categorias cat ON cat.id = t.categoria_id
+                    WHERE t.tipo = 'R' AND t.cliente_id = %s AND t.status <> 'cancelado' AND t.competencia IS NOT NULL
+                      AND t.competencia >= %s AND (cat.nome LIKE 'Honor%%' OR t.descricao LIKE 'Honor%%')
+                      AND NOT EXISTS (SELECT 1 FROM fin_lancamentos l WHERE l.comissao_acordo_id = %s AND l.competencia = t.competencia)
+                    ORDER BY t.competencia, t.id""", (a['cliente_id'], a['vigencia_inicio'], a['id']), fetch=True) or []
+            vistas = set()
+            for t in tits:
+                if t['competencia'] in vistas:          # duas cobranças no mesmo mês: a comissão é uma só
+                    continue
+                vistas.add(t['competencia'])
+                lid = FinLancamento.gravar_comissao_acordo(a, empresa_id, a['cliente_id'], t['competencia'], t['id'], t['valor'])
+                if lid:
+                    novos.append(lid)
+                elif execute_query('SELECT COUNT(*) n FROM fin_lancamentos WHERE comissao_acordo_id = %s', (a['id'],), fetch=True, fetch_one=True)['n'] >= int(a.get('parcelas') or 1):
+                    break
+        return novos
 
     @staticmethod
     def para_o_mensal(empresa_id, competencia, cliente_id=None):

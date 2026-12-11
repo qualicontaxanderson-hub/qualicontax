@@ -100,6 +100,7 @@
       <div class="hp-linha">
         {% if c.grupo_n > 1 %}<span class="oc-chip"><i class="fas fa-layer-group"></i> grupo de {{ c.grupo_n }}</span>{% endif %}
         {% if c.carteira %}<span class="oc-chip amb" title="quem ganha a comissão da carteira"><i class="fas fa-hand-holding-dollar"></i> {{ c.carteira.split(' ')[0] }}</span>{% endif %}
+        {% if c.indicacao %}<span class="oc-chip amb" title="quem ganha a comissão da primeira mensalidade"><i class="fas fa-hand-holding-dollar"></i> {{ c.indicacao.split(' ')[0] }} · 1ª mensalidade</span>{% endif %}
         {% if c.status == 'APROVACAO' %}<span class="oc-chip amb"><i class="fas fa-stamp"></i> {{ 'confira e aprove' if aprov else 'com o escritório' }}</span>
         {% elif c.status == 'APROVADO' %}<span class="oc-chip ok"><i class="fas fa-paper-plane"></i> pronto para enviar</span>
         {% elif c.status == 'CANCELADO' and c.cancel_motivo %}<span class="oc-chip venc" title="{{ c.cancel_motivo }}"><i class="fas fa-ban"></i> {{ c.cancel_motivo[:28] }}{{ '…' if c.cancel_motivo|length > 28 }}</span>{% endif %}

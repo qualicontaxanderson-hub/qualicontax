@@ -291,12 +291,18 @@ def lancamentos():
     import json
     aprov = _aprovador()
     hoje = date.today()
+    # 11/12/2026: comissão da primeira mensalidade (indicação) cuja mensalidade já saiu antes do acordo existir
+    try:
+        FinLancamento.indicacoes_pendentes()
+    except Exception:
+        logger.exception('[lancamentos] indicações pendentes')
     FinLancamento.liberar_comissoes_pagas()
     # pedido de comissão pago: o extrato que puxou a saída quita sozinho e (19/11/2026) a saída vai para o DRE
     from utils import usuario_dre
     usuario_dre.comissoes_pelo_extrato()
     quem = None if aprov else _eu().id
-    todos = FinLancamento.listar(EMP, lancado_por=quem, origem=None if not aprov else ('SERVICO', 'DESCONTO'), limite=1500)
+    # quem aprova vê também a comissão de indicação dos outros (a carteira do Guilherme entra pelos cartões próprios, abaixo)
+    todos = FinLancamento.listar(EMP, lancado_por=quem, origem=None if not aprov else ('SERVICO', 'DESCONTO', 'INDICACAO'), limite=1500)
     grupos = {k: [] for k in FASES}
     fora = []
     for l in todos:
@@ -526,7 +532,8 @@ def servicos():
         meus = [a for a in acordos if a['usuario_id'] == u['id']]
         geral = next((a for a in meus if a['base'] == 'SERVICO' and not a['servico_id']), None)
         pessoas.append(dict(u, geral=geral, por_servico=[a for a in meus if a['base'] == 'SERVICO' and a['servico_id']],
-                            carteira=[a for a in meus if a['base'] == 'HONORARIOS']))
+                            carteira=[a for a in meus if a['base'] == 'HONORARIOS'],
+                            indicacoes=[a for a in meus if a['base'] == 'INDICACAO']))
     pessoas.sort(key=lambda p: (not p['geral'] and not p['carteira'], p['nome']))
     servicos = _servicos()
     clientes = execute_query("""SELECT c.id, c.numero_cliente AS num, c.nome_razao_social AS nome, c.cpf_cnpj AS doc,

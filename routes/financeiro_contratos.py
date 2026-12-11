@@ -170,6 +170,16 @@ def _ler_form(f):
     _pct = execute_query('SELECT carteira_pct FROM usuarios WHERE id = %s', (current_user.id,), fetch=True, fetch_one=True) or {}
     if _pct.get('carteira_pct') and f.get('carteira_para') == '1':
         carteira = {'usuario_id': current_user.id, 'nome': getattr(current_user, 'nome', ''), 'pct': float(_pct['carteira_pct'])}
+    # (b2) 11/12/2026 — Anderson: "Alguns funcionários trazem clientes... tem que ter a opção da Comissão integral ou parcelado":
+    # quem não tem a marca de carteira pode pedir UMA mensalidade de comissão, inteira na 1ª mensalidade paga ou dividida nas primeiras
+    indicacao = None
+    if not _pct.get('carteira_pct') and f.get('indicacao_para') in ('INTEGRAL', 'PARCELADO'):
+        try:
+            parc = int(f.get('indicacao_parcelas') or 2)
+        except ValueError:
+            parc = 2
+        parc = min(max(parc, 2), INDICACAO_MAX_PARCELAS) if f.get('indicacao_para') == 'PARCELADO' else 1
+        indicacao = {'usuario_id': current_user.id, 'nome': getattr(current_user, 'nome', ''), 'modo': f.get('indicacao_para'), 'parcelas': parc}
     areas = [a for a in f.getlist('areas') if a in AREAS]
     extras = [s.strip() for s in f.getlist('servico_extra') if (s or '').strip()]
     if not areas and not extras:
@@ -259,7 +269,7 @@ def _ler_form(f):
         'inicio': (f.get('inicio') or date.today().isoformat()), 'lgpd': bool(f.get('lgpd')), 'assina_qualicontax': assina_q,
         'assina': q, 'contratada': contratada,            # congelados: o contrato diz o que o cadastro dizia na hora
         'assinantes': assinantes, 'titulo': (f.get('titulo') or '').strip() or None,
-        'assinante_extra': extra, 'carteira': carteira,
+        'assinante_extra': extra, 'carteira': carteira, 'indicacao': indicacao,
         'grupo': {'n': len(empresas), 'socios_iguais': iguais, 'detalhe': detalhe, 'autorizacao_necessaria': (len(empresas) > 1 and not iguais)},
     }
     return dados
@@ -450,6 +460,59 @@ def _avisar_aprovadores(c):
 _DECIMO = {'COBRADO': 'DUAS', 'UNICA': 'UNICA', 'ISENTO': 'NENHUM'}
 
 
+INDICACAO_MAX_PARCELAS = 6      # a comissão da primeira mensalidade se divide em até 6 mensalidades
+
+
+def _alvos_pagantes(d):
+    """(cliente_id, valor, razão) de cada empresa que PAGA no contrato — a mesma conta do honorário."""
+    empresas = d.get('empresas') or []
+    pagantes = [e for e in empresas if (e.get('situacao') or 'PAGA') == 'PAGA']
+    if d.get('valores_por_empresa') and len(pagantes) > 1:
+        return [(e['cliente_id'], e.get('valor') or '0', e['razao']) for e in pagantes]
+    return [(pagantes[0]['cliente_id'], d.get('valor'), pagantes[0]['razao'])] if pagantes else []
+
+
+def _indicacao_do_contrato(c, aprovado_por, avisos):
+    """Na aprovação, a comissão da primeira mensalidade de quem trouxe o cliente (se marcou) nasce sozinha: um acordo INDICACAO por
+    empresa pagante, valor = a mensalidade dela, em 1 vez (integral) ou dividida nas primeiras N mensalidades (parcelado), a partir do
+    mês de início. Se a mensalidade já saiu (lote rodou antes), a comissão é gravada na hora. Devolve os ids dos acordos."""
+    from models.fin_lancamento import FinComissaoAcordo, FinLancamento
+    d = c['dados']
+    k = d.get('indicacao')
+    if not k or not k.get('usuario_id') or k.get('modo') not in ('INTEGRAL', 'PARCELADO'):
+        return []
+    parcelas = int(k.get('parcelas') or 1) if k.get('modo') == 'PARCELADO' else 1
+    try:
+        inicio = date.fromisoformat((d.get('inicio') or '')[:10]).replace(day=1)
+    except ValueError:
+        inicio = date.today().replace(day=1)
+    feitos, nascidas = [], 0
+    primeiro = (k.get('nome') or '').split(' ')[0] or 'quem montou'
+    for cid, valor, razao in _alvos_pagantes(d):
+        try:
+            v = float(str(valor or '0').replace(',', '.'))
+        except ValueError:
+            v = 0.0
+        if v <= 0:
+            continue
+        ja = [a for a in FinComissaoAcordo.listar(usuario_id=k['usuario_id'], so_ativos=True) if a['base'] == 'INDICACAO' and a.get('cliente_id') == cid]
+        if ja:
+            avisos.append('%s: %s já tinha comissão de indicação nesta empresa' % (razao, primeiro)); continue
+        aid = FinComissaoAcordo.criar(k['usuario_id'], 'INDICACAO', 'FIXO', v, inicio, cliente_id=cid, parcelas=parcelas,
+                                      observacao='Primeira mensalidade · contrato de prestação nº %s (aprovado no sistema)' % (c.get('numero') or c['id']),
+                                      criado_por=c['criado_por'], aprovado_por=aprovado_por)
+        feitos.append(aid)
+        try:
+            nascidas += len(FinLancamento.indicacoes_pendentes(aid))
+        except Exception:
+            logger.exception('[contrato] comissão de indicação já vencida (acordo %s)', aid)
+    if feitos:
+        avisos.append('%s ganha a comissão da primeira mensalidade de %d empresa%s (%s)%s' % (
+            primeiro, len(feitos), 's' if len(feitos) != 1 else '', 'integral' if parcelas == 1 else 'em %d parcelas' % parcelas,
+            ' · a mensalidade já saiu: %d comissão(ões) em Lançamentos' % nascidas if nascidas else ''))
+    return feitos
+
+
 def _carteira_do_contrato(c, aprovado_por, avisos):
     """Na aprovação, a comissão de carteira de quem montou (se marcou) nasce sozinha: um acordo HONORARIOS por empresa do contrato,
     a partir do mês de início. Quem já tinha acordo vigente na empresa fica como está."""
@@ -636,7 +699,8 @@ def _form_ctx(cliente_id=None, fin_contrato_id=None, contrato=None, mais=None, p
             'contratada': PrestContrato.contratada(), 'rep0': rep0, 'emps_ini': emps_ini,
             'indices': [dict(i) for i in ReajusteIndice.listar(so_ativos=True)],
             'testemunhas': PrestContrato.testemunhas_disponiveis(), 'hoje': date.today(),
-            'carteira_pct': float(pct) if pct else None, 'de_proposta': proposta}
+            'carteira_pct': float(pct) if pct else None, 'de_proposta': proposta,
+            'indicacao_max': INDICACAO_MAX_PARCELAS, 'eh_aprovador': _aprovador()}
 
 
 @financeiro.route('/comercial/contratos/socios-iguais')
@@ -690,6 +754,7 @@ def contratos():
         r['areas'] = [nome_proprio(AREAS[a][0]) for a in (d.get('areas') or []) if a in AREAS]
         r['extras'] = [x for x in (d.get('servicos_extras') or d.get('extras') or []) if x]
         r['carteira'] = (d.get('carteira') or {}).get('nome') or ''
+        r['indicacao'] = (d.get('indicacao') or {}).get('nome') or ''
         r['grupo_n'] = int((d.get('grupo') or {}).get('n') or 0)
         r['inicio'] = d.get('inicio') or ''
         r['cancel_motivo'] = (d.get('cancelado') or {}).get('motivo') or ''
@@ -1061,9 +1126,10 @@ def contrato_aprovar(cid):
         flash('Não aprovei: %s' % e, 'danger')
         return redirect(url_for('financeiro.contrato_ver', cid=cid))
     acordos = _carteira_do_contrato(c, current_user.id, avisos)
+    indicacoes = _indicacao_do_contrato(c, current_user.id, avisos)
     cobrancas = _cobranca_do_contrato(c, avisos)
     c['dados']['aprovacao'] = {'por': current_user.id, 'nome': getattr(current_user, 'nome', ''), 'em': datetime.now().isoformat(timespec='minutes'),
-                               'honorarios_criados': criados, 'avisos': avisos, 'acordos_carteira': acordos, 'cobrancas': cobrancas,
+                               'honorarios_criados': criados, 'avisos': avisos, 'acordos_carteira': acordos, 'acordos_indicacao': indicacoes, 'cobrancas': cobrancas,
                                'banco': {'id': banco['id'], 'nome': banco['nome'], 'cod': banco.get('cod')}}
     if (c['dados'].get('grupo') or {}).get('autorizacao_necessaria'):
         c['dados']['autorizacao'] = {'por': current_user.id, 'nome': getattr(current_user, 'nome', ''), 'em': datetime.now().isoformat(timespec='minutes'),

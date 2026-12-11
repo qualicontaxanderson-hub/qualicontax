@@ -288,7 +288,9 @@
 {% set exc = (dados.get('extras_cobrados', True) if dados else True) %}
 <input type="hidden" name="extras_cobrados" id="ct-extras" value="{{ '1' if exc else '' }}">
 <input type="hidden" name="assina_qualicontax" id="ct-assq" value="{{ assina_q }}">
-{% if carteira_pct %}<input type="hidden" name="carteira_para" id="ct-cart" value="{{ '1' if (dados.carteira) or not contrato else '0' }}">{% endif %}
+{% if carteira_pct %}<input type="hidden" name="carteira_para" id="ct-cart" value="{{ '1' if (dados.carteira) or not contrato else '0' }}">
+{% else %}{% set ind = dados.indicacao or {} %}{% set ind_modo = ind.modo or ('NAO' if (contrato or eh_aprovador) else 'INTEGRAL') %}
+<input type="hidden" name="indicacao_para" id="ct-ind" value="{{ ind_modo }}"><input type="hidden" name="indicacao_parcelas" id="ct-ind-n" value="{{ ind.parcelas or 2 }}">{% endif %}
 <div id="ct-tests"></div>
 
 <header class="tj-cab">
@@ -389,6 +391,19 @@
       <button type="button" class="ns-op {{ 'on' if (dados.carteira) or not contrato }}" data-v="1" onclick="ctCart(this)"><i class="fas fa-hand-holding-dollar"></i><b>Sim, entra na minha carteira</b><small>aprovado o contrato, a comissão nasce sozinha em Serviços › Quem recebe comissão</small></button>
       <button type="button" class="ns-op {{ 'on' if contrato and not dados.carteira }}" data-v="0" onclick="ctCart(this)"><i class="fas fa-ban"></i><b>Não, sem comissão neste contrato</b><small>a empresa fica fora da sua carteira</small></button>
     </div>
+  </section>
+  {% else %}
+  {# ── indicação (11/12/2026 — Anderson: "Alguns funcionários trazem clientes para a Qualicontax... tem que ter a opção da Comissão
+        integral ou parcelado, aí já ficaria integrado com a mensalidade e ia aparecer igual as outras comissões") ── #}
+  <section class="tj-sec c-azul"><h4><i class="fas fa-hand-holding-dollar"></i> Você trouxe este cliente? <small>comissão de uma mensalidade, paga quando o cliente pagar</small></h4>
+    <div class="ns-ops ct-ops3" id="ct-ind-ops">
+      <button type="button" class="ns-op {{ 'on' if ind_modo == 'INTEGRAL' }}" data-v="INTEGRAL" onclick="ctInd(this)"><i class="fas fa-coins"></i><b>Sim, integral</b><small>a 1ª mensalidade inteira, de uma vez</small></button>
+      <button type="button" class="ns-op {{ 'on' if ind_modo == 'PARCELADO' }}" data-v="PARCELADO" onclick="ctInd(this)"><i class="fas fa-layer-group"></i><b>Sim, parcelada</b><small>dividida nas primeiras mensalidades</small></button>
+      <button type="button" class="ns-op {{ 'on' if ind_modo == 'NAO' }}" data-v="NAO" onclick="ctInd(this)"><i class="fas fa-ban"></i><b>Não, sem comissão</b><small>o escritório pediu para cadastrar</small></button>
+    </div>
+    <div class="ns-campo" id="ct-ind-parc" style="margin-top:10px{% if ind_modo != 'PARCELADO' %}; display:none{% endif %}"><label>Em quantas mensalidades</label>
+      <div class="ct-chips ct-dia" id="ct-ind-ns">{% for n in range(2, (indicacao_max or 6) + 1) %}<button type="button" data-v="{{ n }}" class="{{ 'on' if (ind.parcelas or 2) | int == n }}" onclick="ctIndN(this)">{{ n }}x</button>{% endfor %}</div></div>
+    <div class="ct-note" style="margin-top:8px"><i class="fas fa-lightbulb" style="color:#d97706"></i> Aprovado o contrato, a comissão nasce sozinha e aparece em Financeiro › Lançamentos junto das outras: fica aguardando até o cliente pagar a mensalidade.</div>
   </section>
   {% endif %}
 
@@ -568,7 +583,7 @@
       <div class="oc-passo"><i class="fas fa-paper-plane"></i><span><b>Disparo.</b> Você dispara: cada pessoa do A/C recebe o link por e-mail (e pelo WhatsApp, se quiser) e você acompanha.</span></div>
       <div class="oc-passo"><i class="fas fa-file-contract"></i><span><b>Aceite e contrato.</b> O cliente aceita com código; você converte em contrato com tudo já preenchido.</span></div>
       {% else %}
-      <div class="oc-passo"><i class="fas fa-stamp"></i><span><b>Aprovação.</b> O contrato fica aguardando aprovação; aprovado, o honorário passa a valer{% if carteira_pct %} e a comissão de carteira nasce{% endif %}.</span></div>
+      <div class="oc-passo"><i class="fas fa-stamp"></i><span><b>Aprovação.</b> O contrato fica aguardando aprovação; aprovado, o honorário passa a valer{% if carteira_pct %} e a comissão de carteira nasce{% else %} e a sua comissão (se marcou) nasce{% endif %}.</span></div>
       <div class="oc-passo"><i class="fas fa-envelope"></i><span><b>Assinatura.</b> Cada assinante recebe o link por e-mail e assina com código.</span></div>
       <div class="oc-passo"><i class="fas fa-file-signature"></i><span><b>Assinado.</b> O contrato fica guardado na empresa, com quem assinou e quando.</span></div>
       {% endif %}
@@ -691,6 +706,8 @@ function ctSug(inp) {
     var v = $('ct-valor'); v.value = tot ? tot.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
     ctResumo();
 }
+function ctInd(bt) { document.querySelectorAll('#ct-ind-ops .ns-op').forEach(function (x) { x.classList.toggle('on', x === bt); }); $('ct-ind').value = bt.dataset.v; $('ct-ind-parc').style.display = bt.dataset.v === 'PARCELADO' ? '' : 'none'; ctResumo(); }
+function ctIndN(bt) { document.querySelectorAll('#ct-ind-ns button').forEach(function (x) { x.classList.toggle('on', x === bt); }); $('ct-ind-n').value = bt.dataset.v; ctResumo(); }
 function ctCart(bt) { document.querySelectorAll('#ct-cart-ops .ns-op').forEach(function (x) { x.classList.toggle('on', x === bt); }); $('ct-cart').value = bt.dataset.v; ctResumo(); }
 function ctAssQ(bt) { document.querySelectorAll('#ct-assq-ops .ns-op').forEach(function (x) { x.classList.toggle('on', x === bt); }); $('ct-assq').value = bt.dataset.v; ctResumo(); }
 function ctTestHidden() {
@@ -909,6 +926,7 @@ function ctResumo() {
         + L('13º', segTx('ct-decs')) + L('Multa / juros', val('multa') + '% · ' + val('juros') + '% ao mês') + L('Aviso prévio', $('ct-aviso').value + ' dias') + L('LGPD', $('ct-lgpd').value ? 'com a cláusula' : 'sem') + L('Serviços extras', $('ct-extras').value ? 'cobrados à parte' : 'só as taxas')
         + L('Foro', val('foro')) + L('Pela Qualicontax', q.nome || '') + L('Testemunhas', tests.length ? tests.join(' e ') : 'nenhuma')
         + ($('ct-cart') ? L('Carteira', $('ct-cart').value === '1' ? 'sim, {{ "%g" % carteira_pct if carteira_pct else "" }}%' : 'não') : '')
+        + ($('ct-ind') ? L('Sua comissão', {INTEGRAL: '1ª mensalidade integral', PARCELADO: '1ª mensalidade em ' + $('ct-ind-n').value + 'x', NAO: 'não'}[$('ct-ind').value] || 'não') : '')
         + '<div class="ct-ok' + (faltas.length ? ' erro' : '') + '"><i class="fas ' + (faltas.length ? 'fa-circle-exclamation' : 'fa-circle-check') + '"></i><b>' + (faltas.length ? 'Falta: ' + faltas.join(', ') : 'Pronto para salvar o rascunho') + '</b></div>';
     $('ct-res').innerHTML = html;
     $('ct-prev-val').textContent = brl(v); $('ct-prev-sub').textContent = 'honorários por mês' + (dia ? ' · vence dia ' + dia : '') + (ini ? ' · desde ' + ini.split('-').reverse().join('/') : '');
