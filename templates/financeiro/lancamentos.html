@@ -596,7 +596,7 @@
       <div class="ns-campo"><label>Valor</label><div class="ns-money"><span>R$</span><input class="ns-in" id="nsValor" name="valor" inputmode="numeric" placeholder="0,00" autocomplete="off"></div></div>
       {# 11/12/2026 — Anderson: "No lançamento não tem como lançar duas coisas?": mais serviços no mesmo pedido (um boleto, uma nota) #}
       <div class="ns-campo" id="nsXsBox" style="grid-column:1/-1"><div id="nsXs"></div>
-        <button type="button" class="ns-add" id="nsXsAdd" onclick="nsXsAdd()"><i class="fas fa-plus"></i> Adicionar outro serviço</button><span class="ns-xs-tot" id="nsXsTot" hidden></span></div>
+        <button type="button" class="ns-add" id="nsXsAddBt" onclick="window.nsXsAdd()"><i class="fas fa-plus"></i> Adicionar outro serviço</button><span class="ns-xs-tot" id="nsXsTot" hidden></span></div>
       <div class="ns-campo" id="nsVencBox"><label>Vencimento do boleto</label><input class="ns-in" type="date" id="nsVenc" name="vencimento"></div>
       <div class="ns-campo"><label>Parcelas</label><div class="ns-parc"><select class="ns-in" id="nsParc" name="parcelas">{% for k in range(1, 13) %}<option value="{{ k }}">{{ k }}x</option>{% endfor %}</select>
         <span class="ns-seg" id="nsParcSeg">{% for k in [1, 2, 3, 4, 5, 6, 10, 12] %}<button type="button" data-v="{{ k }}"{{ ' class=on' if k == 1 }}>{{ k }}x</button>{% endfor %}</span><small id="nsParcTxt">à vista</small></div></div>
