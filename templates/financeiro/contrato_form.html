@@ -395,9 +395,9 @@
   {% else %}
   {# ── indicação (11/12/2026 — Anderson: "Alguns funcionários trazem clientes para a Qualicontax... tem que ter a opção da Comissão
         integral ou parcelado, aí já ficaria integrado com a mensalidade e ia aparecer igual as outras comissões") ── #}
-  <section class="tj-sec c-azul"><h4><i class="fas fa-hand-holding-dollar"></i> Você trouxe este cliente? <small>comissão de uma mensalidade, paga quando o cliente pagar</small></h4>
+  <section class="tj-sec c-azul"><h4><i class="fas fa-hand-holding-dollar"></i> Você trouxe este cliente? <small>comissão de um mês de honorários contábeis (sem LMC, 13º ou serviços), paga quando o cliente pagar</small></h4>
     <div class="ns-ops ct-ops3" id="ct-ind-ops">
-      <button type="button" class="ns-op {{ 'on' if ind_modo == 'INTEGRAL' }}" data-v="INTEGRAL" onclick="ctInd(this)"><i class="fas fa-coins"></i><b>Sim, integral</b><small>a 1ª mensalidade inteira, de uma vez</small></button>
+      <button type="button" class="ns-op {{ 'on' if ind_modo == 'INTEGRAL' }}" data-v="INTEGRAL" onclick="ctInd(this)"><i class="fas fa-coins"></i><b>Sim, integral</b><small>um mês de honorários, de uma vez</small></button>
       <button type="button" class="ns-op {{ 'on' if ind_modo == 'PARCELADO' }}" data-v="PARCELADO" onclick="ctInd(this)"><i class="fas fa-layer-group"></i><b>Sim, parcelada</b><small>dividida nas primeiras mensalidades</small></button>
       <button type="button" class="ns-op {{ 'on' if ind_modo == 'NAO' }}" data-v="NAO" onclick="ctInd(this)"><i class="fas fa-ban"></i><b>Não, sem comissão</b><small>o escritório pediu para cadastrar</small></button>
     </div>

@@ -337,7 +337,7 @@
             <span class="tx">{% if p.carteira %}<b>Comissão mensal · {{ p.carteira|length }} empresa{{ 's' if p.carteira|length != 1 }}</b><small>{{ ('%g%%' % pcts[0]) if pcts|length == 1 else ('%g%% a %g%%' % (pcts|min, pcts|max)) }} da mensalidade · toque para ver a relação</small>
                              {% else %}<b>Sem carteira de mensalidade</b><small>toque para pôr uma empresa na carteira</small>{% endif %}</span><i class="fas fa-chevron-right"></i></button>
           {# 11/12/2026 — Anderson: "Alguns funcionários trazem clientes": a comissão da primeira mensalidade marcada no contrato de prestação #}
-          {% if p.indicacoes %}<div class="rg-ind"><div class="rg-ind-t"><i class="fas fa-hand-holding-dollar"></i> Comissão da primeira mensalidade <small>· marcada no contrato de prestação · paga quando o cliente pagar</small></div>
+          {% if p.indicacoes %}<div class="rg-ind"><div class="rg-ind-t"><i class="fas fa-hand-holding-dollar"></i> Comissão da primeira mensalidade <small>· só os honorários contábeis · marcada no contrato de prestação · paga quando o cliente pagar</small></div>
           {% for a in p.indicacoes|sort(attribute='cliente_nome') %}
           <form class="rg-chip" method="POST" action="{{ url_for('financeiro.acordo_encerrar', aid=a.id) }}" data-pergunta="Encerrar a comissão da primeira mensalidade de {{ pn[0] }} em {{ a.cliente_nome }}? A parte que o cliente ainda não pagou deixa de existir.">
             <input type="hidden" name="volta" value="regras">

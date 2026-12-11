@@ -472,9 +472,23 @@ def _alvos_pagantes(d):
     return [(pagantes[0]['cliente_id'], d.get('valor'), pagantes[0]['razao'])] if pagantes else []
 
 
+def _so_honorarios(d, valor):
+    """11/12/2026 — Anderson: "a comissão é só 1262,79" (Novo Portal II: honorários 1.262,79 + LMC 208,24): a comissão da
+    primeira mensalidade é SÓ o item de honorários contábeis do contrato; LMC, 13º, serviço lançado e desconto ficam fora.
+    Contrato com um item só (ou distribuído por empresa) usa o valor."""
+    its = itens_honorario(d)
+    if its:
+        hon = next((i for i in its if 'honor' in i['descricao'].lower()), its[0])
+        return float(hon['valor'])
+    try:
+        return float(str(valor or '0').replace(',', '.'))
+    except ValueError:
+        return 0.0
+
+
 def _indicacao_do_contrato(c, aprovado_por, avisos):
     """Na aprovação, a comissão da primeira mensalidade de quem trouxe o cliente (se marcou) nasce sozinha: um acordo INDICACAO por
-    empresa pagante, valor = a mensalidade dela, em 1 vez (integral) ou dividida nas primeiras N mensalidades (parcelado), a partir do
+    empresa pagante, valor = só os honorários contábeis dela (_so_honorarios), em 1 vez (integral) ou dividida nas primeiras N mensalidades (parcelado), a partir do
     mês de início. Se a mensalidade já saiu (lote rodou antes), a comissão é gravada na hora. Devolve os ids dos acordos."""
     from models.fin_lancamento import FinComissaoAcordo, FinLancamento
     d = c['dados']
@@ -489,10 +503,7 @@ def _indicacao_do_contrato(c, aprovado_por, avisos):
     feitos, nascidas = [], 0
     primeiro = (k.get('nome') or '').split(' ')[0] or 'quem montou'
     for cid, valor, razao in _alvos_pagantes(d):
-        try:
-            v = float(str(valor or '0').replace(',', '.'))
-        except ValueError:
-            v = 0.0
+        v = _so_honorarios(d, valor)
         if v <= 0:
             continue
         ja = [a for a in FinComissaoAcordo.listar(usuario_id=k['usuario_id'], so_ativos=True) if a['base'] == 'INDICACAO' and a.get('cliente_id') == cid]
