@@ -24,6 +24,19 @@
 .ns-serv-bt .tx small { color:#64748b; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ns-serv-bt > i { color:#94a3b8; }
 .ns-serv-bt.vazio { border-style:dashed; border-color:#fdba74; } .ns-serv-bt.vazio b { color:#9a3412; } .ns-serv-bt:hover { border-color:#22c55e; }
 .ns-desc-un { color:#15803d; margin-left:4px; } #nsDescBox .ns-seg button:disabled { opacity:.35; cursor:not-allowed; }
+/* 11/12/2026 — mais de um serviço no mesmo pedido: uma linha por serviço a mais (2º, 3º…) */
+.ns-xs { display:grid; grid-template-columns:34px minmax(0,1fr) 150px 34px; gap:8px; align-items:center; margin-bottom:8px; }
+.ns-xs .ns-xs-n { font-size:11.5px; font-weight:800; color:#0f3d2e; text-align:center; }
+.ns-xs .ns-money input { text-align:right; }
+.ns-xs-x { border:0; background:transparent; color:#94a3b8; width:34px; height:34px; border-radius:8px; cursor:pointer; font-size:14px; }
+.ns-xs-x:hover { color:#b91c1c; background:#fee2e2; }
+.ns-add { display:inline-flex; align-items:center; gap:7px; border:1px dashed #86efac; background:#f0fdf4; color:#15803d; font:inherit; font-size:12.5px; font-weight:700; padding:8px 12px; border-radius:9px; cursor:pointer; }
+.ns-add:hover { background:#dcfce7; }
+.ns-xs-tot { font-size:12.5px; color:#334155; margin-left:10px; } .ns-xs-tot b { color:#0f3d2e; }
+@media (max-width:640px) { .ns-xs { grid-template-columns:28px minmax(0,1fr) 34px; } .ns-xs .ns-money { grid-column:2; } .ns-xs-tot { display:block; margin:8px 0 0; } }
+.lm-itens { display:flex; flex-direction:column; gap:2px; margin-top:4px; font-size:12px; color:#475569; }
+.lm-itens span { display:flex; justify-content:space-between; gap:8px; } .lm-itens b { color:#0f3d2e; white-space:nowrap; }
+.lm-itens span::before { content:'•'; color:#94a3b8; margin-right:4px; }
 .ns-pag { margin-top:10px; } .ns-pag label small { display:block; font-weight:500; color:#64748b; font-size:11px; margin-top:2px; } .ns-pag[hidden] { display:none; }
 /* 25/11/2026: e-mails da cobrança no bloco Cliente — quem recebe, trava sem e-mail e cadastro rápido do contato */
 .ns-mail { margin-top:10px; border:1px solid #cfe3d7; border-radius:12px; padding:9px 12px 10px; background:#f6fbf8; } .ns-mail[hidden] { display:none; } .ns-mail-h { display:flex; align-items:center; gap:8px; font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#0f3d2e; flex-wrap:wrap; } .ns-mail-h i { color:#16a34a; } .ns-mail-h small { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; color:#64748b; font-size:11.5px; text-align:right; } .ns-mail-l { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .ns-mail-l span, .ns-mail-l label { display:inline-flex; align-items:center; gap:7px; border:1.5px solid #bfe3cc; background:#fff; border-radius:999px; padding:5px 11px 5px 8px; font-size:12.5px; cursor:pointer; max-width:100%; min-width:0; } .ns-mail-l label input { margin:0; accent-color:#16a34a; flex:0 0 auto; } .ns-mail-l span i { color:#16a34a; font-size:12px; } .ns-mail-l span b, .ns-mail-l label b { font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; } .ns-mail-l span small, .ns-mail-l label small { color:#64748b; white-space:nowrap; } .ns-mail-l label.off { opacity:.5; border-style:dashed; } .ns-mail.red { background:#fef2f2; border-color:#fecaca; } .ns-mail.red .ns-mail-h, .ns-mail.red .ns-mail-h i { color:#991b1b; } .ns-mail-txt { font-size:12.5px; color:#7f1d1d; margin-top:6px; line-height:1.45; } .ns-mail-txt.amb { color:#92400e; } .ns-mail-f { display:grid; grid-template-columns:1.1fr 1.4fr .9fr; gap:8px; margin-top:8px; } .ns-mail-f .ns-in { height:36px; font-size:13px; } .ns-mail-ac { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; } .ns-mail-ac .ns-bt { padding:7px 12px; font-size:12.5px; border-radius:10px; } .ns-mail-ac .ns-bt.prim { font-size:12.5px; padding:8px 14px; box-shadow:none; } .ns-mail-ac a { font-size:12.5px; font-weight:700; color:#15803d; text-decoration:none; } .ns-mail-ac a:hover { text-decoration:underline; } .ns-mail-ok { font-size:12.5px; color:#15803d; font-weight:700; margin-top:6px; } @media (max-width:980px) { .ns-mail-f { grid-template-columns:minmax(0,1fr); } }
@@ -316,7 +329,8 @@
   {% if adiantavel %}<input type="checkbox" name="lanc" value="{{ l.id if l.carteira else 'a' ~ l.id }}" hidden><span class="lm-ck"><i class="fas fa-check"></i></span>{% endif %}
   <div class="tx-c-top"><span class="tx-c-num">{{ l.numero_cliente or '—' }}</span><span class="tx-c-nome" title="{{ l.nome_razao_social }}">{{ l.nome_razao_social }}</span>{% if l.em_abertura %}<span class="tx-c-st" style="background:#fef3c7;border-color:#fde68a;color:#92400e;" title="A empresa está em abertura: sem CNPJ, a cobrança sai no CPF de quem pediu (Quem paga) ou espera o CNPJ"><i class="fas fa-rocket"></i> em abertura</span>{% endif %}</div>
   <div class="tx-c-meio"><div><div class="tx-c-val">{% if l.origem == 'DESCONTO' %}− {% endif %}{{ l.valor_total | float | format_currency }}</div>
-    <div class="tx-c-desc">{{ l.descricao or l.servico_nome }}</div></div>
+    <div class="tx-c-desc">{{ l.descricao or l.servico_nome }}</div>
+    {% if l.itens %}<div class="lm-itens">{% for i in l.itens %}<span>{{ i.descricao or i.servico_nome }} <b>{{ i.valor | float | format_currency }}</b></span>{% endfor %}</div>{% endif %}</div>
     <span class="tx-c-st">{% if fase == 'apr' %}<i class="fas fa-hourglass-half"></i> {{ 'pedido ' ~ l.lancado_em.strftime('%d/%m') if l.lancado_em else 'aguardando' }}
       {% elif fase == 'pag' %}<i class="fas fa-circle-check"></i> pago
       {% elif fase == 'atr' %}<i class="fas fa-clock"></i> atrasado
@@ -580,6 +594,9 @@
       <div class="ns-campo"><label>Serviço</label><select id="nsServ" name="servico_id" placeholder="Escolha o serviço"></select>
         <button type="button" class="ns-in ns-serv-bt vazio" id="nsServBt" onclick="nsServAbrir()"><span class="sg">?</span><span class="tx"><b>Escolher o serviço</b><small>toque para abrir a lista</small></span><i class="fas fa-chevron-right"></i></button></div>
       <div class="ns-campo"><label>Valor</label><div class="ns-money"><span>R$</span><input class="ns-in" id="nsValor" name="valor" inputmode="numeric" placeholder="0,00" autocomplete="off"></div></div>
+      {# 11/12/2026 — Anderson: "No lançamento não tem como lançar duas coisas?": mais serviços no mesmo pedido (um boleto, uma nota) #}
+      <div class="ns-campo" id="nsXsBox" style="grid-column:1/-1"><div id="nsXs"></div>
+        <button type="button" class="ns-add" id="nsXsAdd" onclick="nsXsAdd()"><i class="fas fa-plus"></i> Adicionar outro serviço</button><span class="ns-xs-tot" id="nsXsTot" hidden></span></div>
       <div class="ns-campo" id="nsVencBox"><label>Vencimento do boleto</label><input class="ns-in" type="date" id="nsVenc" name="vencimento"></div>
       <div class="ns-campo"><label>Parcelas</label><div class="ns-parc"><select class="ns-in" id="nsParc" name="parcelas">{% for k in range(1, 13) %}<option value="{{ k }}">{{ k }}x</option>{% endfor %}</select>
         <span class="ns-seg" id="nsParcSeg">{% for k in [1, 2, 3, 4, 5, 6, 10, 12] %}<button type="button" data-v="{{ k }}"{{ ' class=on' if k == 1 }}>{{ k }}x</button>{% endfor %}</span><small id="nsParcTxt">à vista</small></div></div>
@@ -741,7 +758,8 @@
     {% for l in grupos.apr %}{{ l.id }}: { cli: {{ l.nome_razao_social | tojson }}, num: {{ (l.numero_cliente or '') | string | tojson }}, serv: {{ (l.descricao or l.servico_nome) | tojson }},
       valor: {{ l.valor_total | float }}, como: {{ l.como | tojson }}, por: {{ l.lancado_por_nome | tojson }}, venc: {{ ((l.vencimento.strftime('%d/%m/%Y')) if l.vencimento else '') | tojson }}, vi: {{ ((l.vencimento.isoformat()) if l.vencimento else '') | tojson }}, pc: {{ l.parcelas or 1 }}, pd: {{ (l.parcelas_datas or '') | tojson }}, cc: {{ ('MENSAL' if l.destino == 'MENSAL' else ('BOLETO_NOTA' if (l.emite_nota and (l.com_nota if l.com_nota is not none else l.emite_nota)) else 'BOLETO')) | tojson }}, nota: {{ 'true' if l.emite_nota else 'false' }}, ci: {{ (l.competencia.isoformat() if l.competencia else '') | tojson }},
       pt: {{ (l.comissao_pedida_tipo or 'PADRAO') | tojson }}, pv: {{ (l.comissao_pedida_valor | float) if l.comissao_pedida_valor else 0 }}, prev: {{ l.com_prev | float }}, trava: {{ 'true' if l.com_trava else 'false' }},
-      cid: {{ l.cliente_id or 0 }}, orc: {{ l.orcamento_id or 0 }}, orcn: {{ (l.orcamento_numero or '') | tojson }}, obs: {{ (l.observacao or '') | tojson }} }{{ ',' if not loop.last }}{% endfor %}
+      cid: {{ l.cliente_id or 0 }}, orc: {{ l.orcamento_id or 0 }}, orcn: {{ (l.orcamento_numero or '') | tojson }}, obs: {{ (l.observacao or '') | tojson }},
+      its: {{ (l.its or []) | tojson }} }{{ ',' if not loop.last }}{% endfor %}
   };
   var URL_APROVAR = {{ url_for('financeiro.lancamento_aprovar', lid=999999) | tojson }}, URL_REPROVAR = {{ url_for('financeiro.lancamento_reprovar', lid=999999) | tojson }},
       URL_CANCELAR = {{ url_for('financeiro.lancamento_cancelar', lid=999999) | tojson }},
@@ -878,7 +896,8 @@
     $('apPessoa').textContent = l.por.split(' ')[0];
     $('apPedida').textContent = 'pediu: ' + ({ PADRAO: 'o padrão do acordo', PCT: l.pv + '%', FIXO: brl(l.pv) + ' fixo', SEM: 'sem comissão' }[l.pt] || l.pt);
     $('apRes').innerHTML = '<div class="ns-h"><i class="fas fa-eye"></i> O que vai sair</div><div><span>Cliente</span><b>' + esc((l.num ? l.num + ' · ' : '') + l.cli) + '</b></div>'
-      + '<div><span>Serviço</span><b>' + esc(l.serv) + '</b></div>'
+      + '<div><span>' + (l.its && l.its.length ? 'Texto' : 'Serviço') + '</span><b>' + esc(l.serv) + '</b></div>'
+      + (l.its && l.its.length ? l.its.map(function (i) { return '<div><span>serviço</span><b>' + esc(i[0]) + ' · ' + brl(i[1]) + (i[2] ? '' : ' <small style="color:#b45309">(fora da nota)</small>') + '</b></div>'; }).join('') : '')
       + (l.obs ? '<div><span>Observação</span><b>' + esc(l.obs) + '</b></div>' : '')
       + (l.orc ? '<div><span>Orçamento</span><b><a href="/comercial/orcamentos?abrir=' + l.orc + '" target="_blank" style="color:#15803d">' + esc(l.orcn || ('ORC-' + String(l.orc).padStart(6, '0'))) + ' · ver o histórico</a></b></div>' : '')
       + '<div class="big"><span>Valor</span><b>' + brl(l.valor) + '</b></div>';
@@ -1105,25 +1124,83 @@
     if (ct === 'SEM') return 0;
     if (ct === 'PCT') return valor * v / 100;
     if (ct === 'FIXO') return v;
+    var its = nsItens();
+    if (its.length > 1) {        // 11/12/2026: vários serviços, comissão padrão = cada serviço pela sua regra, sobre a parte dele no líquido
+      var bruto = its.reduce(function (t, i) { return t + i.valor; }, 0), tot = 0;
+      its.forEach(function (i) { var ai = acordo(i.s.id), parte = bruto ? valor * i.valor / bruto : 0; if (!ai || ai.sem) return; tot += ai.tipo === 'FIXO' ? ai.valor : parte * ai.valor / 100; });
+      return Math.round(tot * 100) / 100;
+    }
     if (!a) return 0;
     return a.tipo === 'FIXO' ? a.valor : valor * a.valor / 100;
   }
+  // ── mais de um serviço no mesmo pedido (11/12/2026 — Anderson: "No lançamento não tem como lançar duas coisas?") ──
+  // O 1º serviço é o campo de sempre (nsServ/nsValor); os seguintes ficam em XS e vão no POST como xs_servico_id/xs_valor.
+  var XS = [];
+  function servicoDe(sid) { return D.servicos.filter(function (s) { return String(s.id) === String(sid); })[0] || null; }
+  function nsItens() {           // [{s, valor}] de todos os serviços escolhidos (o 1º primeiro)
+    var out = [], s = servico(); if (s) out.push({ s: s, valor: num($('nsValor').value) });
+    XS.forEach(function (x) { var xs = servicoDe(x.sid); if (xs) out.push({ s: xs, valor: x.valor || 0 }); });
+    return out;
+  }
+  function nsTotal() { return Math.round(nsItens().reduce(function (t, i) { return t + i.valor; }, 0) * 100) / 100; }
+  function nsXsRender() {
+    var box = $('nsXs'); if (!box) return;
+    box.innerHTML = XS.map(function (x, k) {
+      var s = servicoDe(x.sid), v = x.valor ? x.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+      return '<div class="ns-xs" data-k="' + k + '"><span class="ns-xs-n">' + (k + 2) + 'º</span><input type="hidden" name="xs_servico_id" value="' + esc(x.sid || '') + '">'
+        + '<button type="button" class="ns-in ns-serv-bt' + (s ? '' : ' vazio') + '" onclick="nsXsServ(' + k + ')"><span class="sg"' + (s ? ' style="background:' + nsCor(s.nome.split(' — ')[0]) + ';color:#fff"' : '') + '>' + (s ? esc(nsSigla(s.nome)) : '?') + '</span>'
+        + '<span class="tx"><b>' + (s ? esc(s.nome) : 'Escolher o serviço') + '</b><small>' + (s ? ((s.valor ? brl(s.valor) + ' · ' : '') + (s.nota ? 'com nota fiscal' : 'sem nota fiscal') + ' · toque para trocar') : 'toque para abrir a lista') + '</small></span><i class="fas fa-chevron-right"></i></button>'
+        + '<div class="ns-money"><span>R$</span><input class="ns-in" name="xs_valor" inputmode="numeric" placeholder="0,00" autocomplete="off" value="' + v + '" oninput="nsXsValor(this, ' + k + ')"></div>'
+        + '<button type="button" class="ns-xs-x" onclick="nsXsDel(' + k + ')" title="Tirar este serviço"><i class="fas fa-xmark"></i></button></div>';
+    }).join('');
+    var tot = $('nsXsTot'); if (tot) { tot.hidden = !XS.length; tot.innerHTML = XS.length ? (XS.length + 1) + ' serviços · total <b>' + brl(nsTotal()) + '</b>' : ''; }
+  }
+  window.nsXsAdd = function () { if (XS.length >= 11) return; XS.push({ sid: '', valor: 0 }); nsXsRender(); nsXsServ(XS.length - 1); };
+  window.nsXsDel = function (k) { XS.splice(k, 1); nsXsRender(); nsItensAplica(); resumo(); };
+  window.nsXsValor = function (inp, k) {
+    var d = inp.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11);
+    inp.value = d ? (parseInt(d, 10) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    XS[k].valor = d ? parseInt(d, 10) / 100 : 0; var tot = $('nsXsTot'); if (tot) tot.innerHTML = (XS.length + 1) + ' serviços · total <b>' + brl(nsTotal()) + '</b>'; resumo();
+  };
+  window.nsXsServ = function (k) {
+    if (!window.CaixaServico) return;
+    CaixaServico.abrir({ servicos: D.servicos.map(function (s) { return { id: s.id, nome: s.nome, n: s.n || 0, valor_padrao: s.valor || null }; }), atual: { servico_id: XS[k].sid }, titulo: (k + 2) + 'º serviço do pedido',
+      empresa: (cliente() || {}).nome || 'escolha o serviço', z: 1300, onUsar: function (e) {
+        XS[k].sid = e.servico_id || ''; var s = servicoDe(XS[k].sid); if (s && s.valor && !XS[k].valor) XS[k].valor = s.valor;
+        nsXsRender(); nsItensAplica(); resumo();
+      } });
+  };
+  function nsItensAplica() {      // trava de comissão (todos travados) e de nota (nenhum entra) olhando TODOS os serviços
+    var its = nsItens(), s = servico();
+    var bn = $('nsOps').querySelector('.ns-op[data-v="BOLETO_NOTA"]');
+    if (bn) { var semNota = its.length > 0 && its.every(function (i) { return !i.s.nota; }); bn.classList.toggle('sem', semNota); var sn = bn.querySelector('small'); if (!bn.dataset.txt) bn.dataset.txt = sn.textContent;
+              sn.textContent = semNota ? (its.length > 1 ? 'nenhum destes serviços entra na nota: sai só com boleto' : 'este serviço não entra na nota: sozinho sai só com boleto; na mensalidade entra no boleto e fica fora da nota') : bn.dataset.txt;
+              if (semNota && como === 'BOLETO_NOTA') setComo('BOLETO'); }
+    var trava = its.length > 0 && its.every(function (i) { return i.s.ct === 'SEM'; });
+    $('nsSeg').querySelectorAll('button').forEach(function (b) { b.disabled = trava && b.dataset.v !== 'SEM'; });
+    $('nsTrava').hidden = !trava; $('nsTrava').querySelector('span').innerHTML = its.length > 1 ? 'Estes serviços <b>nunca pagam comissão</b> (trava das Regras de comissão).' : 'Este serviço <b>nunca paga comissão</b> (trava das Regras de comissão).';
+    if (trava) setCt('SEM'); else if (ct === 'SEM' && !D.aprovador) setCt('PADRAO');
+  }
   function resumo() {
-    var c = cliente(), s = servico(), valor = (!s && dtipo && dsobre === 'MENSAL') ? 0 : num($('nsValor').value), ds = desconto(valor, c), liq = Math.max(0, Math.round((valor - ds.valor) * 100) / 100), com = comissao(liq), a = acordo(s ? s.id : null);
+    var c = cliente(), s = servico(), valor = (!s && dtipo && dsobre === 'MENSAL') ? 0 : nsTotal(), ds = desconto(valor, c), liq = Math.max(0, Math.round((valor - ds.valor) * 100) / 100), com = comissao(liq), a = acordo(s ? s.id : null);
+    var its = nsItens(), varios = its.length > 1;      // 11/12/2026: mais de um serviço no pedido
+    $('nsXsBox').hidden = !s && !XS.length;
+    if (s) { var ph = its.map(function (i) { return i.s.nome; }).join(' + '); $('nsDesc').placeholder = ph; }
     // "A mensalidade" só quando a cobrança vai na mensalidade de quem tem contrato
     var bms = $('nsDescSobre').querySelector('[data-v=MENSAL]'); bms.disabled = !(como === 'MENSAL' && c && c.mensal);
     if (bms.disabled && dsobre === 'MENSAL') { dsobre = 'SERVICO'; $('nsDescSobreIn').value = 'SERVICO'; $('nsDescSobre').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === 'SERVICO'); }); ds = desconto(valor, c); liq = Math.max(0, Math.round((valor - ds.valor) * 100) / 100); com = comissao(liq); }
     nsServPinta();
     var rot = !a ? '' : a.sem ? 'sem comissão' : (a.tipo === 'FIXO' ? brl(a.valor) + ' fixo' : a.valor + '%');
-    $('nsComPad').textContent = a ? 'padrão deste serviço: ' + rot : 'você não tem acordo de comissão';
-    $('nsSeg').querySelector('[data-v=PADRAO]').textContent = a ? 'Padrão (' + (a.sem ? 'sem' : a.tipo === 'FIXO' ? brl(a.valor) : a.valor + '%') + ')' : 'Padrão (sem acordo)';
+    $('nsComPad').textContent = varios ? 'padrão: cada serviço pela sua regra' : (a ? 'padrão deste serviço: ' + rot : 'você não tem acordo de comissão');
+    $('nsSeg').querySelector('[data-v=PADRAO]').textContent = varios ? 'Padrão (por serviço)' : (a ? 'Padrão (' + (a.sem ? 'sem' : a.tipo === 'FIXO' ? brl(a.valor) : a.valor + '%') + ')' : 'Padrão (sem acordo)');
     $('nsCr').textContent = '= ' + brl(com);
     $('nsPv').textContent = brl(como === 'MENSAL' && c && c.mensal ? c.mensal + liq : liq);
     $('nsPc').textContent = D.aprovador ? (como === 'MENSAL' ? 'no boleto da mensalidade' : 'emissão agora') : (com ? 'sua comissão: ' + brl(com) : (s ? 'sem comissão' : 'escolha o serviço'));
     var comp = $('nsComp').selectedOptions[0];
-    var linhas = [['Cliente', c ? (c.num ? c.num + ' · ' : '') + c.nome : '—'], ['Cobrança', { BOLETO_NOTA: 'Boleto + nota fiscal', BOLETO: 'Só boleto', MENSAL: 'Na mensalidade' + (comp ? ' de ' + comp.textContent : '') }[como]],
-                  ['Serviço', s ? s.nome : (ds.valor && ds.sobre === 'MENSAL' ? 'só o desconto' : '—')]];
-    if (ds.valor) linhas.push(['Desconto', (ds.sobre === 'MENSAL' ? 'na mensalidade' : 's/ ' + (s ? s.nome : 'o serviço')) + ' − ' + brl(ds.valor) + (ds.pct ? ' (' + ds.pct.toLocaleString('pt-BR') + '%)' : '')]);
+    var linhas = [['Cliente', c ? (c.num ? c.num + ' · ' : '') + c.nome : '—'], ['Cobrança', { BOLETO_NOTA: 'Boleto + nota fiscal', BOLETO: 'Só boleto', MENSAL: 'Na mensalidade' + (comp ? ' de ' + comp.textContent : '') }[como]]];
+    if (varios) its.forEach(function (i, k) { linhas.push([(k + 1) + 'º serviço', i.s.nome + ' · ' + brl(i.valor) + (i.s.nota || como !== 'BOLETO_NOTA' ? '' : ' (fora da nota)')]); });
+    else linhas.push(['Serviço', s ? s.nome : (ds.valor && ds.sobre === 'MENSAL' ? 'só o desconto' : '—')]);
+    if (ds.valor) linhas.push(['Desconto', (ds.sobre === 'MENSAL' ? 'na mensalidade' : 's/ ' + (varios ? 'os serviços' : (s ? s.nome : 'o serviço'))) + ' − ' + brl(ds.valor) + (ds.pct ? ' (' + ds.pct.toLocaleString('pt-BR') + '%)' : '')]);
     var pg = como === 'MENSAL' ? null : pagador(); $('nsPagBox').hidden = como === 'MENSAL';
     if (pg) linhas.push(['Quem paga', (pg.num ? pg.num + ' · ' : '') + pg.nome]);
     var np = +$('nsParc').value || 1;
@@ -1232,15 +1309,9 @@
       onChange: function () {
         var s = servico(); nsServPinta();
         if (s) { if (s.valor && !num($('nsValor').value)) $('nsValor').value = brl(s.valor).replace('R$ ', ''); if (!$('nsDesc').value) $('nsDesc').placeholder = s.nome;
-                 if (como !== 'MENSAL') setComo(s.nota ? 'BOLETO_NOTA' : 'BOLETO'); }
-        var bn = $('nsOps').querySelector('.ns-op[data-v="BOLETO_NOTA"]');
-        if (bn) { var semNota = !!(s && !s.nota); bn.classList.toggle('sem', semNota); var sn = bn.querySelector('small'); if (!bn.dataset.txt) bn.dataset.txt = sn.textContent;
-                  sn.textContent = semNota ? 'este serviço não entra na nota: sozinho sai só com boleto; na mensalidade entra no boleto e fica fora da nota' : bn.dataset.txt; if (semNota && como === 'BOLETO_NOTA') setComo('BOLETO'); }
-        // serviço travado (nunca paga comissão): só "Sem comissão"
-        var trava = !!(s && s.ct === 'SEM');
-        $('nsSeg').querySelectorAll('button').forEach(function (b) { b.disabled = trava && b.dataset.v !== 'SEM'; });
-        $('nsTrava').hidden = !trava;
-        if (trava) setCt('SEM'); else if (ct === 'SEM' && !D.aprovador) setCt('PADRAO');
+                 if (como !== 'MENSAL' && !XS.length) setComo(s.nota ? 'BOLETO_NOTA' : 'BOLETO'); }
+        // 11/12/2026: trava de nota e de comissão olhando todos os serviços do pedido (o 1º e os seguintes)
+        nsItensAplica();
         resumo();
       }
     });
@@ -1275,12 +1346,15 @@
       this.value = d ? (parseInt(d, 10) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; resumo();
     });
     $('nsForm').addEventListener('submit', function (e) {
-      var soDesc = !!dtipo && dsobre === 'MENSAL' && !tsServ.getValue(), dd = desconto(soDesc ? 0 : num($('nsValor').value), cliente());
+      var soDesc = !!dtipo && dsobre === 'MENSAL' && !tsServ.getValue(), dd = desconto(soDesc ? 0 : nsTotal(), cliente());
+      var xsFalta = '';           // 11/12/2026: cada serviço a mais precisa de serviço e valor
+      XS.forEach(function (x, k) { if (xsFalta) return; if (!x.sid) xsFalta = 'Escolha o ' + (k + 2) + 'º serviço (ou tire a linha).'; else if (!(x.valor > 0)) xsFalta = 'Informe o valor do ' + (k + 2) + 'º serviço.'; });
       var m = !tsCli.getValue() ? 'Escolha o cliente.' : !nsMailOk ? nsMailFalta() : (!tsServ.getValue() && !soDesc) ? 'Escolha o serviço (ou marque o desconto "sobre a mensalidade").' : (tsServ.getValue() && !num($('nsValor').value)) ? 'Informe o valor.'
+            : xsFalta ? xsFalta
             : (dtipo && !(dd.valor > 0)) ? 'Informe o valor do desconto.' : (dtipo && !dd.motivo) ? 'Diga o motivo do desconto.'
             : (como !== 'MENSAL' && !$('nsVenc').value) ? 'Informe o vencimento.' : ((ct === 'PCT' || ct === 'FIXO') && !num($('nsCv').value)) ? 'Informe a comissão.' : '';
       if (m) { e.preventDefault(); $('nsMsg').textContent = m; return; }
-      if (!nsEd && D.aprovador && como !== 'MENSAL' && !confirm('Emitir agora ' + ({ BOLETO_NOTA: 'a nota e o boleto', BOLETO: 'o boleto' }[como]) + ' de ' + brl(num($('nsValor').value)) + ' para ' + (cliente() || {}).nome + '?')) { e.preventDefault(); return; }
+      if (!nsEd && D.aprovador && como !== 'MENSAL' && !confirm('Emitir agora ' + ({ BOLETO_NOTA: 'a nota e o boleto', BOLETO: 'o boleto' }[como]) + ' de ' + brl(nsTotal()) + ' para ' + (cliente() || {}).nome + '?')) { e.preventDefault(); return; }
       $('nsEnviar').disabled = true; $('nsEnviar').innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + (nsEd ? 'Salvando…' : D.aprovador ? 'Emitindo…' : 'Enviando…');
     });
   }
@@ -1289,7 +1363,8 @@
     nsEd = null; var f = $('nsForm'); f.action = f.dataset.novo;
     var t = $('nsFundo').querySelector('.ns-tit'); if (t.dataset.b) { t.querySelector('b').textContent = t.dataset.b; t.querySelector('span').textContent = t.dataset.s; }
     tsCli.clear(true); tsPag.clear(true); tsServ.clear(true); nsMailZera();
-    $('nsValor').value = ''; $('nsDesc').value = ''; f.observacao.value = ''; $('nsCv').value = ''; $('nsParc').value = '1'; $('nsComp').selectedIndex = 0;
+    XS = []; nsXsRender();
+    $('nsValor').value = ''; $('nsDesc').value = ''; $('nsDesc').placeholder = 'o nome do serviço'; f.observacao.value = ''; $('nsCv').value = ''; $('nsParc').value = '1'; $('nsComp').selectedIndex = 0;
     $('nsDescValor').value = ''; $('nsDescPct').value = ''; $('nsDescMotivo').value = ''; dsobre = 'SERVICO'; $('nsDescSobreIn').value = 'SERVICO';
     $('nsDescSobre').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === 'SERVICO'); });
     var amanha = new Date(); amanha.setDate(amanha.getDate() + 1); $('nsVenc').value = dIso(amanha);
@@ -1317,9 +1392,12 @@
     t.querySelector('span').textContent = ed.status === 'REPROVADO' ? 'foi reprovado: corrija e envie de novo para aprovação' : 'ainda aguardando aprovação: corrija o que precisar';
     tsCli.setValue(String(ed.cliente_id), true); tsPag.setValue(ed.pagador ? String(ed.pagador) : '', true);
     nsMailCarrega();
+    // 11/12/2026: pedido com vários serviços — o 1º no campo de sempre, os demais nas linhas a mais
+    XS = (ed.itens && ed.itens.length > 1) ? ed.itens.slice(1).map(function (i) { return { sid: String(i.servico_id), valor: +i.valor || 0 }; }) : [];
     tsServ.setValue(String(ed.servico_id));        // com o onChange: trava de comissão e de nota do serviço
     var brn = function (v) { return (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-    $('nsValor').value = ed.valor ? brn(ed.valor) : '';
+    $('nsValor').value = (ed.itens && ed.itens.length > 1) ? brn(ed.itens[0].valor) : (ed.valor ? brn(ed.valor) : '');
+    nsXsRender(); nsItensAplica();
     $('nsDesc').value = ed.descricao || ''; f.observacao.value = ed.observacao || '';
     if (ed.vencimento) $('nsVenc').value = ed.vencimento;
     if (ed.competencia && $('nsComp').querySelector('option[value="' + ed.competencia + '"]')) $('nsComp').value = ed.competencia;
@@ -1333,6 +1411,7 @@
       parcLinhas($('nsParcL'), ed.parcelas, liq, ed.como === 'MENSAL', ed.datas[0], ed.datas.join(','), ed.como === 'MENSAL' ? $('nsComp') : $('nsVenc'));
       if (window.QCData) QCData.ligarTodos($('nsParcL'));
     }
+    if (window.QCData) QCData.pintarTodos($('nsFundo'));      // 11/12/2026: o vencimento do pedido aparece no calendário (o .value mudou por código)
     $('nsMsg').textContent = ''; $('nsFundo').classList.add('on'); document.body.style.overflow = 'hidden';
   };
   window.nsFechar = function () { $('nsFundo').classList.remove('on'); document.body.style.overflow = ''; };

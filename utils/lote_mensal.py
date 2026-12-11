@@ -72,6 +72,14 @@ def itens_da_empresa(contrato, competencia, itens_contrato=None, lancamentos=Non
                           'valor': str(-_d(l['valor_total'])), 'lancamento_id': l['id'], 'abate_de': l.get('desc_lancamento_id'),
                           'por': l.get('lancado_por_nome') or ''})
             continue
+        if int(l.get('n_itens') or 0) > 1:
+            # 11/12/2026: pedido com vários serviços — cada serviço é uma linha do boleto do mês (e da nota, se entra)
+            its = FinLancamento.itens(l['id'])
+            if its and sum((_d(i['valor']) for i in its), Decimal('0')) == _d(l['valor_total']):
+                for i in its:
+                    itens.append({'origem': 'lancamento', 'servico_id': i['servico_id'], 'nome': i['descricao'] or i['servico_nome'],
+                                  'valor': str(_d(i['valor'])), 'lancamento_id': l['id'], 'por': l.get('lancado_por_nome') or ''})
+                continue
         itens.append({'origem': 'lancamento', 'servico_id': l['servico_id'], 'nome': l['descricao'] or l['servico_nome'],
                       'valor': str(_d(l['valor_total'])), 'lancamento_id': l['id'], 'por': l.get('lancado_por_nome') or ''})
     return itens

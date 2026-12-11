@@ -220,7 +220,12 @@ class FinComissaoAcordo:
 
 class FinLancamento:
 
-    SELECT = """SELECT l.*, c.numero_cliente, c.nome_razao_social, c.cpf_cnpj, s.nome AS servico_nome, s.emite_nota,
+    # 11/12/2026: pedido com mais de um serviço (fin_lancamento_itens) — emite_nota = algum item entra na nota;
+    # n_itens > 1 diz que o pedido tem várias linhas (servico_nome continua sendo o 1º serviço)
+    SELECT = """SELECT l.*, c.numero_cliente, c.nome_razao_social, c.cpf_cnpj, s.nome AS servico_nome,
+                       COALESCE((SELECT MAX(COALESCE(s2.emite_nota, 1)) FROM fin_lancamento_itens i JOIN nfse_servicos s2 ON s2.id = i.servico_id
+                                  WHERE i.lancamento_id = l.id), s.emite_nota) AS emite_nota,
+                       (SELECT COUNT(*) FROM fin_lancamento_itens i WHERE i.lancamento_id = l.id) AS n_itens,
                        (c.abertura_de_pf_id IS NOT NULL AND c.abertura_concluida_em IS NULL) AS em_abertura,
                        u.nome AS lancado_por_nome, ua.nome AS aprovado_por_nome,
                        t.status AS titulo_status, t.vencimento AS titulo_vencimento, t.valor_baixado,
@@ -350,7 +355,20 @@ class FinLancamento:
             base = _d(l['valor_total']) - FinLancamento.desconto_total(l['id']) if l.get('id') else _d(l['valor_total'])
         l = dict(l, valor_total=max(_d(base), Decimal('0')))
         acordo = FinComissaoAcordo.vigente(l['lancado_por'], l['servico_id'], l['lancado_em'].date() if l.get('lancado_em') else None)
-        if FinLancamento.servico_travado(l['servico_id']):
+        tipo_pedido = tipo or l.get('comissao_pedida_tipo') or 'PADRAO'
+        if int(l.get('n_itens') or 0) > 1 and tipo_pedido == 'PADRAO':
+            # 11/12/2026: pedido com vários serviços e comissão "padrão" — cada serviço pela SUA regra (acordo da pessoa
+            # para aquele serviço, padrão do catálogo, travado = zero), sobre a parte dele no líquido; soma tudo.
+            its = FinLancamento.itens(l['id'])
+            bruto = sum((_d(i['valor']) for i in its), Decimal('0'))
+            total = Decimal('0')
+            for i in its:
+                parte = (_d(l['valor_total']) * _d(i['valor']) / bruto).quantize(Decimal('0.01')) if bruto else Decimal('0')
+                li = dict(l, id=None, n_itens=0, servico_id=i['servico_id'], valor_total=parte, comissao_pedida_tipo='PADRAO', comissao_pedida_valor=None)
+                total += FinLancamento.comissao_calculada(li, 'PADRAO', None, base=parte)[1]
+            return acordo, total.quantize(Decimal('0.01'))
+        trava = FinLancamento.travado(l) if l.get('id') else FinLancamento.servico_travado(l['servico_id'])
+        if trava:
             # 17/11/2026 — Anderson: "é bom ter uma trava das que nunca pagamos comissão". Serviço marcado "Nunca"
             # (honorário mensal, 13º, taxas) não paga comissão de jeito nenhum: nem pedindo, nem aprovando.
             return acordo, Decimal('0')
@@ -400,6 +418,50 @@ class FinLancamento:
         """Serviço que NUNCA paga comissão (comissao_tipo = 'SEM' no catálogo)."""
         s = execute_query('SELECT comissao_tipo FROM nfse_servicos WHERE id = %s', (servico_id,), fetch=True, fetch_one=True) or {}
         return s.get('comissao_tipo') == 'SEM'
+
+    # ---------------- pedido com mais de um serviço (11/12/2026) ----------------
+    # Anderson: "No lançamento não tem como lançar duas coisas? Preciso que inclua para colocar mais de um". O pedido
+    # continua sendo UM lançamento (uma aprovação, uma nota, um boleto, uma comissão); os serviços ficam em
+    # fin_lancamento_itens. Pedido de um serviço só não tem linha nenhuma.
+    @staticmethod
+    def itens(lid):
+        return execute_query("""SELECT i.id, i.servico_id, i.descricao, i.valor, i.ordem, s.nome AS servico_nome,
+                                       COALESCE(s.emite_nota, 1) AS emite_nota, s.comissao_tipo AS servico_comissao_tipo
+                                  FROM fin_lancamento_itens i JOIN nfse_servicos s ON s.id = i.servico_id
+                                 WHERE i.lancamento_id = %s ORDER BY i.ordem, i.id""", (lid,), fetch=True) or []
+
+    @staticmethod
+    def itens_de(ids):
+        """{lancamento_id: [itens]} numa consulta só (para os cartões da tela)."""
+        ids = [int(i) for i in ids if i]
+        if not ids:
+            return {}
+        rows = execute_query("""SELECT i.lancamento_id, i.servico_id, i.descricao, i.valor, s.nome AS servico_nome, COALESCE(s.emite_nota, 1) AS emite_nota
+                                  FROM fin_lancamento_itens i JOIN nfse_servicos s ON s.id = i.servico_id
+                                 WHERE i.lancamento_id IN (%s) ORDER BY i.lancamento_id, i.ordem, i.id""" % ','.join(['%s'] * len(ids)),
+                             tuple(ids), fetch=True) or []
+        por = {}
+        for r in rows:
+            por.setdefault(r['lancamento_id'], []).append(r)
+        return por
+
+    @staticmethod
+    def gravar_itens(lid, itens):
+        """Grava as linhas do pedido: com 2+ serviços, uma linha por serviço; com um só, nenhuma linha."""
+        execute_query('DELETE FROM fin_lancamento_itens WHERE lancamento_id = %s', (lid,), fetch=False)
+        if len(itens or []) < 2:
+            return
+        for k, i in enumerate(itens, 1):
+            execute_query('INSERT INTO fin_lancamento_itens (lancamento_id, servico_id, descricao, valor, ordem) VALUES (%s, %s, %s, %s, %s)',
+                          (lid, int(i['servico_id']), (i.get('nome') or i.get('descricao') or '')[:200] or None, _d(i['valor']), k), fetch=False)
+
+    @staticmethod
+    def travado(l):
+        """O pedido inteiro nunca paga comissão: todos os serviços dele são travados no catálogo."""
+        if int(l.get('n_itens') or 0) > 1:
+            its = FinLancamento.itens(l['id'])
+            return bool(its) and all(i.get('servico_comissao_tipo') == 'SEM' for i in its)
+        return FinLancamento.servico_travado(l['servico_id'])
 
     @staticmethod
     def aprovar(lid, aprovado_por, comissao_tipo=None, comissao_valor=None):

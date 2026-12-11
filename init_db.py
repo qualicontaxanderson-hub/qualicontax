@@ -1825,6 +1825,20 @@ def _apply_migrations():
                 "AND TABLE_NAME = 'fin_lancamentos' AND COLUMN_NAME = %s", (_col_name,), fetch=True, fetch_one=True) or {}
             if _c.get('cnt', 0) == 0:
                 _migrate(f"ALTER TABLE fin_lancamentos ADD COLUMN {_col_name} {_col_def}")
+    # 11/12/2026 — Anderson: "No lançamento não tem como lançar duas coisas?": um pedido pode levar mais de um serviço.
+    # Cada serviço é uma linha aqui (nome, valor); o lançamento guarda o total e o 1º serviço. Pedido de um serviço só
+    # não tem linha nenhuma (fica como sempre foi).
+    _migrate("""CREATE TABLE IF NOT EXISTS fin_lancamento_itens (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        lancamento_id INT NOT NULL,
+        servico_id INT NOT NULL,
+        descricao VARCHAR(200) NULL,
+        valor DECIMAL(12,2) NOT NULL,
+        ordem TINYINT NOT NULL DEFAULT 1,
+        criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_lanc (lancamento_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""")
+
     # 25/11/2026: ABERTURA DE EMPRESA — a empresa nova nasce como avulso ligado ao CPF de quem pediu (orçamento PF +
     # "Abertura de empresa"); cpf_cnpj leva a chave provisória ABERT-<pf>-<n> até "Saiu o CNPJ" (abertura_concluida_em).
     for _col_name, _col_def in [('abertura_de_pf_id', 'INT NULL'), ('abertura_em', 'DATETIME NULL'),

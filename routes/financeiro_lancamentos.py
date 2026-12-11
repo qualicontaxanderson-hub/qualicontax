@@ -245,7 +245,9 @@ def _dados_edicao(l, aprov):
             'parcelas': int(l.get('parcelas') or 1), 'datas': [d for d in (l.get('parcelas_datas') or '').split(',') if d],
             'descricao': l.get('descricao') or '', 'observacao': l.get('observacao') or '',
             'ct': l.get('comissao_pedida_tipo') or 'PADRAO', 'cv': float(l['comissao_pedida_valor'] or 0) if l.get('comissao_pedida_valor') else 0,
-            'desc': None}
+            'desc': None,
+            # 11/12/2026: os serviços do pedido (2+); a caixa remonta as linhas
+            'itens': [{'servico_id': i['servico_id'], 'valor': float(i['valor'] or 0)} for i in (l.get('itens') or [])]}
 
 
 def _descontos_na_edicao(ls):
@@ -310,9 +312,14 @@ def lancamentos():
         l['como'] = _como(l)
         l['situacao_com'] = FinLancamento.situacao_comissao(l)
         (grupos[l['fase']] if l['fase'] else fora).append(l)
+    # 11/12/2026: pedido com vários serviços — as linhas vão para o cartão, a aprovação e a caixa de alterar
+    por_itens = FinLancamento.itens_de([l['id'] for l in todos if int(l.get('n_itens') or 0) > 1])
+    for l in todos:
+        l['itens'] = por_itens.get(l['id']) or []
+        l['its'] = [[i['descricao'] or i['servico_nome'], float(i['valor'] or 0), 1 if i['emite_nota'] else 0] for i in l['itens']]   # para a caixa de aprovar
     for l in grupos['apr']:      # quanto a comissão dá se aprovar como foi pedida (e se o serviço é travado)
         l['com_prev'] = float(FinLancamento.comissao_calculada(l)[1])
-        l['com_trava'] = FinLancamento.servico_travado(l['servico_id'])
+        l['com_trava'] = FinLancamento.travado(l)
     # 25/11/2026: quem pediu corrige o pedido até a aprovação e depois de reprovado — os dados para a caixa já preenchida
     for l in grupos['apr'] + fora:
         l['ed'] = _dados_edicao(l, aprov)
@@ -933,7 +940,8 @@ def _pedido_do_form(f):
         desc['sobre'] = 'SERVICO'             # avulso: o desconto é sempre sobre o serviço desta cobrança
     if so_desconto and destino != 'MENSAL':
         raise ValueError('Desconto na mensalidade só com "Incluir na mensalidade".')
-    s = execute_query('SELECT nome FROM nfse_servicos WHERE id = %s AND empresa_id = %s', (servico_id, EMP), fetch=True, fetch_one=True) if servico_id else None
+    s = execute_query('SELECT id, nome, COALESCE(emite_nota, 1) AS emite_nota, comissao_tipo FROM nfse_servicos WHERE id = %s AND empresa_id = %s',
+                      (servico_id, EMP), fetch=True, fetch_one=True) if servico_id else None
     if servico_id and not s:
         raise ValueError('Serviço inválido.')
     if destino == 'MENSAL' and not _contrato_ativo(cliente_id):
@@ -941,6 +949,30 @@ def _pedido_do_form(f):
     comp = _data(f.get('competencia')) if destino == 'MENSAL' else None
     venc = _data(f.get('vencimento')) if destino == 'AVULSO' else None
     valor = _dec(f.get('valor')) if servico_id else Decimal('0')
+    # 11/12/2026 — Anderson: "No lançamento não tem como lançar duas coisas?": os serviços a mais vêm em xs_servico_id /
+    # xs_valor (um par por linha da caixa). O pedido vira UM lançamento com o total; cada serviço é um item.
+    itens = []
+    if servico_id:
+        if valor <= 0:
+            raise ValueError('Informe o valor de %s.' % s['nome'])
+        itens.append({'servico_id': s['id'], 'nome': s['nome'], 'valor': valor, 'emite_nota': bool(s['emite_nota']), 'travado': s.get('comissao_tipo') == 'SEM'})
+        xs_ids, xs_vals = f.getlist('xs_servico_id'), f.getlist('xs_valor')
+        for k, (xid, xv) in enumerate(zip(xs_ids, xs_vals), 2):
+            if not str(xid).strip() and not str(xv).strip():
+                continue
+            if not str(xid).strip().isdigit():
+                raise ValueError('Escolha o %dº serviço (ou tire a linha).' % k)
+            xs = execute_query('SELECT id, nome, COALESCE(emite_nota, 1) AS emite_nota, comissao_tipo FROM nfse_servicos WHERE id = %s AND empresa_id = %s',
+                               (int(xid), EMP), fetch=True, fetch_one=True)
+            if not xs:
+                raise ValueError('O %dº serviço não está na lista.' % k)
+            xvd = _dec(xv)
+            if xvd <= 0:
+                raise ValueError('Informe o valor de %s.' % xs['nome'])
+            itens.append({'servico_id': xs['id'], 'nome': xs['nome'], 'valor': xvd, 'emite_nota': bool(xs['emite_nota']), 'travado': xs.get('comissao_tipo') == 'SEM'})
+        if len(itens) > 12:
+            raise ValueError('No máximo 12 serviços por pedido.')
+        valor = sum((i['valor'] for i in itens), Decimal('0'))
     # 19/11/2026 — "Quem paga": outra empresa paga este serviço (só avulso). O serviço fica na dona; boleto e nota saem no nome de quem paga.
     pagador = f.get('pagador_cliente_id', type=int) if destino == 'AVULSO' else None
     if pagador and pagador != cliente_id:
@@ -959,7 +991,12 @@ def _pedido_do_form(f):
         dv = _valor_desconto(desc, valor if desc['sobre'] == 'SERVICO' else _mensal_de(cliente_id),
                              'o serviço' if desc['sobre'] == 'SERVICO' else 'a mensalidade')
     return {'cliente_id': cliente_id, 'servico_id': servico_id, 'como': como, 'destino': destino, 'desc': desc,
-            'so_desconto': so_desconto, 's': s, 'comp': comp, 'venc': venc, 'valor': valor, 'pagador': pagador, 'dv': dv}
+            'so_desconto': so_desconto, 's': s, 'comp': comp, 'venc': venc, 'valor': valor, 'pagador': pagador, 'dv': dv,
+            'itens': itens,
+            # o texto padrão da nota/boleto, a nota (algum serviço entra) e a trava de comissão (todos travados) do pedido inteiro
+            'texto': ' + '.join(i['nome'] for i in itens) if itens else (s['nome'] if s else ''),
+            'sem_nota': bool(itens) and not any(i['emite_nota'] for i in itens),
+            'travado': bool(itens) and all(i['travado'] for i in itens)}
 
 
 @financeiro.route('/financeiro/lancamentos/novo', methods=['POST'])
@@ -975,13 +1012,14 @@ def lancamento_novo():
         lid = did = None
         n, datas = 1, None
         if servico_id:
-            lid = FinLancamento.criar(EMP, cliente_id, servico_id, (f.get('descricao') or s['nome']).strip() or s['nome'],
+            lid = FinLancamento.criar(EMP, cliente_id, servico_id, (f.get('descricao') or p['texto']).strip() or p['texto'],
                                       Decimal('1'), valor, destino, _eu().id, vencimento=venc,
                                       observacao=(f.get('observacao') or '').strip() or None, competencia=comp,
-                                      com_nota=None if destino == 'MENSAL' else (como == 'BOLETO_NOTA' and not _servico_sem_nota(servico_id)),
-                                      comissao_tipo='SEM' if FinLancamento.servico_travado(servico_id) else (f.get('comissao_tipo') or 'PADRAO'),
-                                      comissao_valor=None if FinLancamento.servico_travado(servico_id) else (f.get('comissao_valor') or None),
+                                      com_nota=None if destino == 'MENSAL' else (como == 'BOLETO_NOTA' and not p['sem_nota']),
+                                      comissao_tipo='SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO'),
+                                      comissao_valor=None if p['travado'] else (f.get('comissao_valor') or None),
                                       pagador_cliente_id=pagador)
+            FinLancamento.gravar_itens(lid, p['itens'])        # 11/12/2026: 2+ serviços viram linhas do pedido
             _marcar_pelo_admin(lid)
             n = _parcelas_do_form(f)
             datas = _datas_parcelas(f, n, destino == 'MENSAL')
@@ -989,7 +1027,7 @@ def lancamento_novo():
                 execute_query('UPDATE fin_lancamentos SET parcelas = %s, parcelas_datas = %s WHERE id = %s',
                               (n, ','.join(d.isoformat() for d in datas) if datas else None, lid), fetch=False)
         if desc:
-            rot = ('Desconto s/ ' + (s['nome'] if desc['sobre'] == 'SERVICO' and s else 'a mensalidade')) + ' — ' + desc['motivo']
+            rot = ('Desconto s/ ' + ((p['texto'] or s['nome']) if desc['sobre'] == 'SERVICO' and s else 'a mensalidade')) + ' — ' + desc['motivo']
             did = FinLancamento.criar(EMP, cliente_id, FinLancamento.servico_desconto_id(EMP), rot[:200], Decimal('1'), dv, destino, _eu().id,
                                       vencimento=venc, observacao=desc['motivo'], competencia=comp,
                                       com_nota=None if destino == 'MENSAL' else False, comissao_tipo='SEM', pagador_cliente_id=pagador)
@@ -1002,7 +1040,8 @@ def lancamento_novo():
                               'ligado_ao_lancamento': lid})
         l = FinLancamento.get(lid or did)
         registrar('escrita.lancou_servico', 'financeiro', tabela='fin_lancamentos', registro_id=l['id'],
-                  depois={'empresa': l['nome_razao_social'], 'servico': l['servico_nome'], 'valor': str(l['valor_total']),
+                  depois={'empresa': l['nome_razao_social'], 'servico': p['texto'] or l['servico_nome'], 'valor': str(l['valor_total']),
+                          'itens': [{'servico': i['nome'], 'valor': str(i['valor'])} for i in p['itens']] if len(p['itens']) > 1 else None,
                           'como': _como(l), 'vencimento': str(l['vencimento'] or ''),
                           'comissao_pedida': (l.get('comissao_pedida_tipo') or '') + (' ' + str(l['comissao_pedida_valor']) if l.get('comissao_pedida_valor') else ''),
                           'parcelas': n, 'desconto': str(dv) if dv else None, 'quem_paga': l.get('pagador_nome')})
@@ -1080,6 +1119,14 @@ def _itens_do_lancamento(l, dona=''):
         if its:
             nota_ok = bool(l['com_nota']) if l.get('com_nota') is not None else True
             return [{'servico_id': i['servico_id'], 'nome': i['descricao'] + dona, 'valor': Decimal(str(i['valor_total'])),
+                     'emite_nota': bool(i['emite_nota']) and nota_ok, 'origem': 'honorarios'} for i in its]
+    if int(l.get('n_itens') or 0) > 1:
+        # 11/12/2026: pedido com vários serviços — uma linha por serviço na nota e no boleto (a nota só com os que entram;
+        # "Só boleto" tira todos). Parcela de pedido dividido não chega aqui (o _dividir apaga as linhas).
+        its = FinLancamento.itens(l['id'])
+        if its and sum((Decimal(str(i['valor'])) for i in its), Decimal('0')) == Decimal(str(l['valor_total'])):
+            nota_ok = bool(l['com_nota']) if l.get('com_nota') is not None else True
+            return [{'servico_id': i['servico_id'], 'nome': (i['descricao'] or i['servico_nome']) + dona, 'valor': Decimal(str(i['valor'])),
                      'emite_nota': bool(i['emite_nota']) and nota_ok, 'origem': 'honorarios'} for i in its]
     return [{'servico_id': l['servico_id'], 'nome': (l['descricao'] or l['servico_nome']) + dona, 'valor': Decimal(str(l['valor_total'])),
              'emite_nota': _sai_na_nota(l), 'origem': 'honorarios'}]
@@ -1185,8 +1232,10 @@ def _cobrar_avulso(l, usuario_id, conta_id=None):
         serie = cfg.get('serie_nacional') if (cfg.get('emissor') or 'nacional') == 'nacional' else cfg.get('serie_sp')
         # 21/11/2026: com desconto, o texto da nota discrimina o serviço pelo bruto, o desconto e o total
         import json as _json
-        linhas_nota = ([[(l['descricao'] or l['servico_nome']) + dona, str(Decimal(str(l['valor_total'])))]]
-                       + [[(d['descricao'] or 'Desconto').split(' — ')[0], str(-Decimal(str(d['valor_total'])))] for d in descs]) if desc_total > 0 else []
+        # 11/12/2026: com vários serviços, cada um é uma linha do texto (o emissor discrimina sozinho quando não há desconto)
+        brutos = [[i['nome'], str(i['valor'])] for i in _itens_do_lancamento(l, dona) if i['emite_nota']] if int(l.get('n_itens') or 0) > 1 \
+            else [[(l['descricao'] or l['servico_nome']) + dona, str(Decimal(str(l['valor_total'])))]]
+        linhas_nota = (brutos + [[(d['descricao'] or 'Desconto').split(' — ')[0], str(-Decimal(str(d['valor_total'])))] for d in descs]) if desc_total > 0 else []
         form = MultiDict([('serie', str(serie or '')), ('competencia', competencia.isoformat()),
                           ('tomador_cliente_id', str(paga)), ('descricao', (l['descricao'] or l['servico_nome']) + dona),
                           ('linhas_nota', _json.dumps(linhas_nota, ensure_ascii=False) if linhas_nota else ''),
@@ -1284,6 +1333,9 @@ def _dividir(l, n, datas=None):
     partir do vencimento escolhido; mensalidade vai para os meses seguintes. Devolve os ids na ordem."""
     base = re.sub(r'\s*\(parcela \d+/\d+\)$', '', (l['descricao'] or l['servico_nome'] or '').strip())
     valores = _repartir(l['valor_total'], n)
+    # 11/12/2026: pedido com vários serviços parcelado — cada parcela é uma linha só ("texto (parcela k/n)"), com o
+    # 1º serviço; as linhas por serviço saem do pedido (ficam na Auditoria do pedido)
+    execute_query('DELETE FROM fin_lancamento_itens WHERE lancamento_id = %s', (l['id'],), fetch=False)
     pt, pv = l.get('comissao_pedida_tipo'), l.get('comissao_pedida_valor')
     pvs = _repartir(pv, n) if pt == 'FIXO' and pv else [pv] * n
     mensal = l['destino'] == 'MENSAL'
@@ -1521,17 +1573,18 @@ def lancamento_editar(lid):
                  'desconto': str(FinLancamento.desconto_total(lid) or ''), 'status': l['status'], 'motivo': l.get('motivo')}
         n = _parcelas_do_form(f)
         datas = _datas_parcelas(f, n, destino == 'MENSAL')
-        FinLancamento.editar(lid, p['cliente_id'], p['servico_id'], (f.get('descricao') or s['nome']).strip() or s['nome'], p['valor'], destino,
+        FinLancamento.editar(lid, p['cliente_id'], p['servico_id'], (f.get('descricao') or p['texto']).strip() or p['texto'], p['valor'], destino,
                              vencimento=p['venc'], observacao=(f.get('observacao') or '').strip() or None, competencia=p['comp'],
-                             com_nota=None if destino == 'MENSAL' else (p['como'] == 'BOLETO_NOTA' and not _servico_sem_nota(p['servico_id'])),
-                             comissao_tipo='SEM' if FinLancamento.servico_travado(p['servico_id']) else (f.get('comissao_tipo') or 'PADRAO'),
-                             comissao_valor=None if FinLancamento.servico_travado(p['servico_id']) else (f.get('comissao_valor') or None),
+                             com_nota=None if destino == 'MENSAL' else (p['como'] == 'BOLETO_NOTA' and not p['sem_nota']),
+                             comissao_tipo='SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO'),
+                             comissao_valor=None if p['travado'] else (f.get('comissao_valor') or None),
                              pagador_cliente_id=p['pagador'], parcelas=n, parcelas_datas=datas)
+        FinLancamento.gravar_itens(lid, p['itens'])            # 11/12/2026: as linhas do pedido acompanham a alteração
         _marcar_pelo_admin(lid)
         # o desconto pedido junto acompanha: corrige o que existe, cria se passou a ter, retira se saiu
         vivos = FinLancamento.descontos_de(lid, status=('LANCADO', 'REPROVADO'))
         if desc:
-            rot = ('Desconto s/ ' + (s['nome'] if desc['sobre'] == 'SERVICO' else 'a mensalidade')) + ' — ' + desc['motivo']
+            rot = ('Desconto s/ ' + ((p['texto'] or s['nome']) if desc['sobre'] == 'SERVICO' else 'a mensalidade')) + ' — ' + desc['motivo']
             if vivos:
                 did = vivos[0]['id']
                 FinLancamento.editar(did, p['cliente_id'], vivos[0]['servico_id'], rot[:200], dv, destino, vencimento=p['venc'], observacao=desc['motivo'],
@@ -1552,7 +1605,8 @@ def lancamento_editar(lid):
                 execute_query("UPDATE fin_lancamentos SET status = 'CANCELADO', motivo = 'Desconto retirado ao alterar o pedido' WHERE id = %s", (d['id'],), fetch=False)
         l2 = FinLancamento.get(lid)
         registrar('escrita.alterou_lancamento', 'financeiro', tabela='fin_lancamentos', registro_id=lid, antes=antes,
-                  depois={'empresa': l2['nome_razao_social'], 'servico': l2['servico_nome'], 'valor': str(l2['valor_total']), 'como': _como(l2),
+                  depois={'empresa': l2['nome_razao_social'], 'servico': p['texto'] or l2['servico_nome'], 'valor': str(l2['valor_total']), 'como': _como(l2),
+                          'itens': [{'servico': i['nome'], 'valor': str(i['valor'])} for i in p['itens']] if len(p['itens']) > 1 else None,
                           'vencimento': str(l2['vencimento'] or ''), 'competencia': str(l2['competencia'] or ''), 'parcelas': n,
                           'desconto': str(dv) if dv else None, 'quem_paga': l2.get('pagador_nome'), 'era': l['status'],
                           'comissao_pedida': (l2.get('comissao_pedida_tipo') or '') + (' ' + str(l2['comissao_pedida_valor']) if l2.get('comissao_pedida_valor') else '')})
