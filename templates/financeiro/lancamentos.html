@@ -761,7 +761,7 @@
   }
   var APR = {
     {% for l in grupos.apr %}{{ l.id }}: { cli: {{ l.nome_razao_social | tojson }}, num: {{ (l.numero_cliente or '') | string | tojson }}, serv: {{ (l.descricao or l.servico_nome) | tojson }},
-      valor: {{ l.valor_total | float }}, como: {{ l.como | tojson }}, por: {{ l.lancado_por_nome | tojson }}, venc: {{ ((l.vencimento.strftime('%d/%m/%Y')) if l.vencimento else '') | tojson }}, vi: {{ ((l.vencimento.isoformat()) if l.vencimento else '') | tojson }}, pc: {{ l.parcelas or 1 }}, pd: {{ (l.parcelas_datas or '') | tojson }}, cc: {{ ('MENSAL' if l.destino == 'MENSAL' else ('BOLETO_NOTA' if (l.emite_nota and (l.com_nota if l.com_nota is not none else l.emite_nota)) else 'BOLETO')) | tojson }}, nota: {{ 'true' if l.emite_nota else 'false' }}, ci: {{ (l.competencia.isoformat() if l.competencia else '') | tojson }},
+      valor: {{ l.valor_total | float }}, como: {{ l.como | tojson }}, por: {{ l.lancado_por_nome | tojson }}, venc: {{ ((l.vencimento.strftime('%d/%m/%Y')) if l.vencimento else '') | tojson }}, vi: {{ ((l.vencimento.isoformat()) if l.vencimento else '') | tojson }}, pc: {{ l.parcelas or 1 }}, pd: {{ (l.parcelas_datas or '') | tojson }}, cc: {{ ('MENSAL' if l.destino == 'MENSAL' else ('BOLETO_NOTA' if (l.com_nota if l.com_nota is not none else l.emite_nota) else 'BOLETO')) | tojson }}, nota: {{ 'true' if l.emite_nota else 'false' }}, ci: {{ (l.competencia.isoformat() if l.competencia else '') | tojson }},
       pt: {{ (l.comissao_pedida_tipo or 'PADRAO') | tojson }}, pv: {{ (l.comissao_pedida_valor | float) if l.comissao_pedida_valor else 0 }}, prev: {{ l.com_prev | float }}, trava: {{ 'true' if l.com_trava else 'false' }},
       cid: {{ l.cliente_id or 0 }}, orc: {{ l.orcamento_id or 0 }}, orcn: {{ (l.orcamento_numero or '') | tojson }}, obs: {{ (l.observacao or '') | tojson }},
       its: {{ (l.its or []) | tojson }}, oc: {{ 'true' if l.origem == 'COMISSAO' else 'false' }} }{{ ',' if not loop.last }}{% endfor %}
@@ -922,8 +922,9 @@
     $('apComoPed').textContent = 'pediu: ' + l.como + (l.pc > 1 ? ' em ' + l.pc + 'x' : '');
     $('apParc').value = String(l.pc || 1);
     $('apParcL').dataset.sig = ''; l._pd = l.pd;
-    var bn = $('apComoSeg').querySelector('button[data-v="BOLETO_NOTA"]'); bn.disabled = !l.nota; bn.title = l.nota ? '' : 'Este serviço não entra na nota fiscal (trava do cadastro): sozinho sai só com boleto; na mensalidade entra no boleto e fica fora da nota';
-    if (!l.nota) $('apComoPed').textContent += ' · não entra na nota (trava do cadastro)';
+    // 11/12/2026 — Anderson: "permitir que todos os serviços mandem nota fiscal e eu defino se será emitido ou não": a marca do cadastro é só sugestão
+    var bn = $('apComoSeg').querySelector('button[data-v="BOLETO_NOTA"]'); bn.disabled = false; bn.title = l.nota ? '' : 'O cadastro deste serviço sugere sem nota; você decide aqui';
+    if (!l.nota) $('apComoPed').textContent += ' · o cadastro sugere sem nota';
     apComo(l.cc);
     $('apSeg').querySelectorAll('button').forEach(function (b) { b.disabled = l.trava && b.dataset.v !== 'SEM'; });
     if (l.trava) { apSeg('SEM'); $('apPedida').innerHTML = '<i class="fas fa-lock"></i> serviço que nunca paga comissão'; }
@@ -985,7 +986,6 @@
     if (p1 && principal) { principal.value = p1.value; p1.addEventListener('change', function () { principal.value = p1.value; }); }
   }
   function apComo(v) {
-    if (v === 'BOLETO_NOTA' && apL && !apL.nota) v = 'BOLETO';      // trava: serviço que nunca sai em nota
     var m = v === 'MENSAL';
     $('apComoIn').value = v;
     $('apComoSeg').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
@@ -1170,7 +1170,7 @@
       var s = servicoDe(x.sid), v = x.valor ? x.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
       return '<div class="ns-xs" data-k="' + k + '"><span class="ns-xs-n">' + (k + 2) + 'º</span><input type="hidden" name="xs_servico_id" value="' + esc(x.sid || '') + '">'
         + '<button type="button" class="ns-in ns-serv-bt' + (s ? '' : ' vazio') + '" onclick="nsXsServ(' + k + ')"><span class="sg"' + (s ? ' style="background:' + nsCor(s.nome.split(' — ')[0]) + ';color:#fff"' : '') + '>' + (s ? esc(nsSigla(s.nome)) : '?') + '</span>'
-        + '<span class="tx"><b>' + (s ? esc(s.nome) : 'Escolher o serviço') + '</b><small>' + (s ? ((s.valor ? brl(s.valor) + ' · ' : '') + (s.nota ? 'com nota fiscal' : 'sem nota fiscal') + ' · toque para trocar') : 'toque para abrir a lista') + '</small></span><i class="fas fa-chevron-right"></i></button>'
+        + '<span class="tx"><b>' + (s ? esc(s.nome) : 'Escolher o serviço') + '</b><small>' + (s ? ((s.valor ? brl(s.valor) + ' · ' : '') + (s.nota ? 'com nota fiscal' : 'costuma sair sem nota') + ' · toque para trocar') : 'toque para abrir a lista') + '</small></span><i class="fas fa-chevron-right"></i></button>'
         + '<div class="ns-money"><span>R$</span><input class="ns-in" name="xs_valor" inputmode="numeric" placeholder="0,00" autocomplete="off" value="' + v + '" oninput="nsXsValor(this, ' + k + ')"></div>'
         + '<button type="button" class="ns-xs-x" onclick="nsXsDel(' + k + ')" title="Tirar este serviço"><i class="fas fa-xmark"></i></button></div>';
     }).join('');
@@ -1194,9 +1194,9 @@
   function nsItensAplica() {      // trava de comissão (todos travados) e de nota (nenhum entra) olhando TODOS os serviços
     var its = nsItens(), s = servico();
     var bn = $('nsOps').querySelector('.ns-op[data-v="BOLETO_NOTA"]');
-    if (bn) { var semNota = its.length > 0 && its.every(function (i) { return !i.s.nota; }); bn.classList.toggle('sem', semNota); var sn = bn.querySelector('small'); if (!bn.dataset.txt) bn.dataset.txt = sn.textContent;
-              sn.textContent = semNota ? (its.length > 1 ? 'nenhum destes serviços entra na nota: sai só com boleto' : 'este serviço não entra na nota: sozinho sai só com boleto; na mensalidade entra no boleto e fica fora da nota') : bn.dataset.txt;
-              if (semNota && como === 'BOLETO_NOTA') setComo('BOLETO'); }
+    // 11/12/2026: a marca "sem nota" do cadastro virou sugestão — a pessoa pode pedir com nota e quem aprova decide
+    if (bn) { var semNota = its.length > 0 && its.every(function (i) { return !i.s.nota; }); var sn = bn.querySelector('small'); if (!bn.dataset.txt) bn.dataset.txt = sn.textContent;
+              sn.textContent = semNota ? (its.length > 1 ? 'o cadastro sugere sem nota para estes serviços; pode pedir com nota, quem aprova decide' : 'o cadastro sugere sem nota para este serviço; pode pedir com nota, quem aprova decide') : bn.dataset.txt; }
     var trava = its.length > 0 && its.every(function (i) { return i.s.ct === 'SEM'; });
     $('nsSeg').querySelectorAll('button').forEach(function (b) { b.disabled = trava && b.dataset.v !== 'SEM'; });
     $('nsTrava').hidden = !trava; $('nsTrava').querySelector('span').innerHTML = its.length > 1 ? 'Estes serviços <b>nunca pagam comissão</b> (trava das Regras de comissão).' : 'Este serviço <b>nunca paga comissão</b> (trava das Regras de comissão).';
@@ -1277,7 +1277,6 @@
   }
   function setComo(v) {
     var sv = servico();
-    if (v === 'BOLETO_NOTA' && sv && !sv.nota) v = 'BOLETO';        // trava do cadastro do serviço: nunca sai em nota
     como = v; $('nsComo').value = v;
     $('nsOps').querySelectorAll('.ns-op').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     $('nsVencBox').hidden = v === 'MENSAL'; $('nsCompBox').hidden = v !== 'MENSAL';
@@ -1307,7 +1306,7 @@
   function nsCor(s) { var C = ['#0f766e', '#4f46e5', '#b45309', '#be123c', '#7c3aed', '#0369a1', '#15803d', '#c2410c'], h = 0; String(s).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return C[h % 8]; }
   function nsServPinta() {
     var bt = $('nsServBt'); if (!bt) return; var s = servico(), sg = bt.querySelector('.sg'), b = bt.querySelector('b'), sm = bt.querySelector('small');
-    if (s) { sg.textContent = nsSigla(s.nome); sg.style.background = nsCor(s.nome.split(' — ')[0]); sg.style.color = '#fff'; b.textContent = s.nome; sm.textContent = (s.valor ? brl(s.valor) + ' · ' : '') + (s.nota ? 'com nota fiscal' : 'sem nota fiscal') + ' · toque para trocar'; bt.classList.remove('vazio'); }
+    if (s) { sg.textContent = nsSigla(s.nome); sg.style.background = nsCor(s.nome.split(' — ')[0]); sg.style.color = '#fff'; b.textContent = s.nome; sm.textContent = (s.valor ? brl(s.valor) + ' · ' : '') + (s.nota ? 'com nota fiscal' : 'costuma sair sem nota') + ' · toque para trocar'; bt.classList.remove('vazio'); }
     else { sg.textContent = '?'; sg.style.background = ''; sg.style.color = ''; b.textContent = dtipo && dsobre === 'MENSAL' ? 'Sem serviço (só o desconto)' : 'Escolher o serviço'; sm.textContent = 'toque para abrir a lista'; bt.classList.toggle('vazio', !(dtipo && dsobre === 'MENSAL')); }
   }
   window.nsServAbrir = function () {

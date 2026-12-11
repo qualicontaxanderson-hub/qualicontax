@@ -419,8 +419,8 @@
           <div class="rg-bl" data-ed="nota"><span class="rg-lbl"><i class="fas fa-file-invoice"></i> Nota fiscal</span>
             <div class="rg-lin"><span class="rg-seg rg-seg-n">
               <label><input type="radio" name="emite_nota" value="1"{{ ' checked' if nota }} onchange="rgNota(this)"><span><i class="fas fa-check"></i> Sai na nota</span></label>
-              <label title="Trava: este serviço nunca sai em nota fiscal, só no boleto"><input type="radio" name="emite_nota" value="0"{{ ' checked' if not nota }} onchange="rgNota(this)"><span><i class="fas fa-lock"></i> Nunca sai em nota</span></label></span></div>
-            <small class="rg-muted">{{ 'Serviço prestado: entra na nota e no boleto. "Nunca" é trava para todo mundo e salva na hora.' if nota else 'Taxa ou despesa repassada: vai no boleto e fica fora da nota (ex.: honorários 1.000 + esta taxa 200 = boleto 1.200, nota 1.000). "Sai na nota" salva na hora.' }}</small></div>
+              <label title="Sugestão: a caixa de pedido nasce em Só boleto; quem pede pode escolher nota e quem aprova decide"><input type="radio" name="emite_nota" value="0"{{ ' checked' if not nota }} onchange="rgNota(this)"><span><i class="fas fa-barcode"></i> Sugerido sem nota</span></label></span></div>
+            <small class="rg-muted">{{ 'Serviço prestado: entra na nota e no boleto. É só a sugestão inicial do pedido: quem aprova decide a nota. Salva na hora.' if nota else 'Taxa ou despesa repassada: o pedido nasce em "Só boleto", mas quem pede pode escolher nota e quem aprova decide; na mensalidade entra no boleto e fica fora da nota (honorários 1.000 + esta taxa 200 = boleto 1.200, nota 1.000). Salva na hora.' }}</small></div>
           <div class="rg-bl" data-ed="com"><span class="rg-lbl"><i class="fas fa-hand-holding-dollar"></i> Comissão</span>
             <div class="rg-lin"><span class="rg-seg">
               <label><input type="radio" name="tipo" value=""{{ ' checked' if not t }} onchange="rgTipo(this)"><span>Padrão da pessoa</span></label>
@@ -488,7 +488,7 @@
         <section class="ns-b"><div class="ns-h"><i class="fas fa-file-invoice"></i> Nota fiscal <em>vale para todo mundo</em></div>
           <div class="ns-ops svn-ops2" data-campo="emite_nota">
             <button type="button" class="ns-op on" data-v="1" onclick="svnOp(this)"><i class="fas fa-file-invoice"></i><b>Sai na nota fiscal</b><small>serviço prestado: entra na nota e no boleto</small></button>
-            <button type="button" class="ns-op amb" data-v="0" onclick="svnOp(this)"><i class="fas fa-lock"></i><b>Nunca sai em nota</b><small>taxa ou despesa repassada: entra no boleto e fica fora da nota. Honorários 1.000 + taxa 200 = boleto 1.200, nota 1.000</small></button>
+            <button type="button" class="ns-op amb" data-v="0" onclick="svnOp(this)"><i class="fas fa-barcode"></i><b>Sugerido sem nota</b><small>taxa ou despesa repassada: o pedido nasce em "Só boleto", quem aprova decide a nota; na mensalidade fica fora da nota</small></button>
           </div><input type="hidden" name="emite_nota" value="1"></section>
         <section class="ns-b"><div class="ns-h"><i class="fas fa-hand-holding-dollar"></i> Comissão <em>de quem lançar este serviço</em></div>
           <div class="ns-ops svn-ops4" data-campo="tipo">
@@ -774,8 +774,8 @@
   window.rgNota = function (r) {
     var f = r.form, nome = f.querySelector('.tx-c-nome').textContent;
     if (r.value === '0') {
-      pergunta({ titulo: '"' + nome + '" nunca sai em nota fiscal?', texto: 'Ele continua sendo cobrado no boleto; só não entra na nota fiscal. Junto com a mensalidade: Honorários 1.000,00 + esta taxa 200,00 = boleto de 1.200,00 e nota de 1.000,00. Sozinho, sai só com boleto. Vale para todo mundo: ninguém consegue pôr este serviço em nota, nem pedindo, nem aprovando.',
-                 cor: 'pk-rubro', icone: 'fa-lock', ok: 'Travar: nunca sai em nota', okIcone: 'fa-lock', onOk: function () { f.submit(); }, onNao: function () { f.querySelector('[name=emite_nota][value="1"]').checked = true; } });
+      pergunta({ titulo: '"' + nome + '" passa a ser sugerido sem nota fiscal?', texto: 'A caixa de pedido nasce em "Só boleto" para ele, mas quem pede pode escolher nota e quem aprova decide. Na mensalidade ele entra no boleto e fica fora da nota: Honorários 1.000,00 + esta taxa 200,00 = boleto de 1.200,00 e nota de 1.000,00. Sozinho, a caixa de pedido já vem em "Só boleto". Quem aprova sempre pode decidir diferente.',
+                 cor: 'pk-rubro', icone: 'fa-barcode', ok: 'Sugerir sem nota', okIcone: 'fa-barcode', onOk: function () { f.submit(); }, onNao: function () { f.querySelector('[name=emite_nota][value="1"]').checked = true; } });
     } else f.submit();
   };
   if (location.hash) { var el = document.querySelector(location.hash); if (el) { el.scrollIntoView({ block: 'center' }); el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 4px #a78bfa'; setTimeout(function () { el.style.boxShadow = ''; }, 1600); } }

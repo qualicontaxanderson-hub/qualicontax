@@ -201,6 +201,7 @@ def pedido_do_form(f, empresa_id, cfg):
         return v if isinstance(v, list) else ([v] if v not in (None, '') else [])
     itens, valor_boleto, servico_nf = [], None, None
     ids, vals = lista('item_servico_id'), lista('item_valor')
+    flags = lista('item_emite_nota')       # 11/12/2026: quem chama pode dizer item a item se entra na nota (Lançamentos: decisão de quem aprova)
     if vals:
         from models.nfse_emissao import NfseServico
         catalogo = {s['id']: s for s in NfseServico.listar(empresa_id)}
@@ -211,8 +212,8 @@ def pedido_do_form(f, empresa_id, cfg):
             if str(sid_i).isdigit() and not s:
                 raise PedidoInvalido(f'Item {i}: serviço não está mais na lista da empresa.')
             vd = _dec(v, f'Valor do item {i}' + (f' ({s["nome"]})' if s else ''), Decimal('0.01'))
-            itens.append({'servico_id': s['id'] if s else None, 'nome': s['nome'] if s else 'Serviço',
-                          'valor': str(vd), 'emite_nota': (str(s.get('emite_nota', 1)) != '0') if s else True})
+            entra = (str(flags[i - 1]) == '1') if len(flags) == len(vals) else ((str(s.get('emite_nota', 1)) != '0') if s else True)
+            itens.append({'servico_id': s['id'] if s else None, 'nome': s['nome'] if s else 'Serviço', 'valor': str(vd), 'emite_nota': entra})
             if s and itens[-1]['emite_nota'] and not servico_nf:
                 servico_nf = s
         if not itens:

@@ -194,16 +194,15 @@ def _como(l):
 
 
 def _sai_na_nota(l):
-    """Se a cobrança avulsa deste lançamento leva nota fiscal. O que a pessoa pediu (com_nota) vale, MAS o cadastro do
-    serviço manda: emite_nota = 0 (taxa da Junta, ressarcimento, cartório, Correios) é trava — nunca sai em nota, nem
-    pedindo, nem aprovando (20/11/2026 — Anderson: "precisamos ter isso no cadastro pra travar")."""
-    if not l.get('emite_nota', 1):
-        return False
-    return bool(l['com_nota'] if l.get('com_nota') is not None else l.get('emite_nota'))
+    """Se a cobrança avulsa deste lançamento leva nota fiscal. Vale o que foi pedido/aprovado (com_nota). A marca do
+    cadastro do serviço (emite_nota) é só a SUGESTÃO inicial: 11/12/2026 — Anderson: "permitir que todos os serviços
+    mandem nota fiscal e eu defino se será emitido ou não" (antes era trava: 20/11/2026)."""
+    return bool(l['com_nota'] if l.get('com_nota') is not None else l.get('emite_nota', 1))
 
 
 def _servico_sem_nota(servico_id):
-    """Serviço travado no cadastro: nunca sai em nota fiscal (nfse_servicos.emite_nota = 0)."""
+    """Serviço marcado no cadastro como "costuma sair sem nota" (nfse_servicos.emite_nota = 0). Desde 11/12/2026 é só
+    sugestão: quem aprova decide se a nota sai."""
     s = execute_query('SELECT emite_nota FROM nfse_servicos WHERE id = %s', (servico_id,), fetch=True, fetch_one=True) or {}
     return not s.get('emite_nota', 1)
 
@@ -619,7 +618,7 @@ def servico_comissao():
                       (sid, EMP), fetch=True, fetch_one=True)
     if not s or tipo not in ('', 'PCT', 'FIXO', 'SEM'):
         abort(400)
-    # 20/11/2026 — trava de NOTA FISCAL no cadastro do serviço: 0 = nunca sai em nota (só boleto), 1 = sai na nota
+    # 20/11/2026 — NOTA FISCAL no cadastro do serviço: 0 = sugerido sem nota (só boleto), 1 = sai na nota. Desde 11/12/2026 é sugestão: quem aprova decide
     emite = s['emite_nota']
     if request.form.get('emite_nota') in ('0', '1'):
         emite = int(request.form.get('emite_nota'))
@@ -646,22 +645,15 @@ def servico_comissao():
         return redirect(url_for('financeiro.lancamentos', aba='com') + '#servicos-comissao')
     execute_query('UPDATE nfse_servicos SET nome = %s, comissao_tipo = %s, comissao_valor = %s, valor_padrao = %s, emite_nota = %s WHERE id = %s',
                   (nome, tipo or None, valor, sugerido, emite, sid), fetch=False)
-    destravados = 0
-    if not emite and s['emite_nota']:
-        # travou agora: os pedidos ainda não aprovados que pediam nota passam a "só boleto"
-        pend = execute_query("SELECT id FROM fin_lancamentos WHERE servico_id = %s AND status = 'LANCADO' AND destino = 'AVULSO' AND com_nota = 1",
-                             (sid,), fetch=True) or []
-        if pend:
-            execute_query("UPDATE fin_lancamentos SET com_nota = 0 WHERE id IN (%s)" % ','.join(str(p['id']) for p in pend), fetch=False)
-            destravados = len(pend)
+    destravados = 0          # 11/12/2026: a marca virou sugestão — desligar não mexe mais nos pedidos que aguardam aprovação
     registrar('escrita.alterou_comissao_servico', 'financeiro', tabela='nfse_servicos', registro_id=sid,
               antes={'nome': s['nome'], 'comissao_tipo': s['comissao_tipo'], 'comissao_valor': str(s['comissao_valor'] or ''), 'valor_sugerido': str(s['valor_padrao'] or ''),
                      'emite_nota': int(s['emite_nota'])},
               depois={'servico': s['nome'], 'nome': nome, 'comissao_tipo': tipo or None, 'comissao_valor': str(valor or ''), 'valor_sugerido': str(sugerido or ''),
                       'emite_nota': int(emite), 'pedidos_passados_para_so_boleto': destravados or None})
     if int(emite) != int(s['emite_nota']):
-        flash(('"%s" não sai mais em nota fiscal: só boleto, para todo mundo.' % s['nome']) + ((' %d pedido%s aguardando aprovação passaram para só boleto.' % (destravados, 's' if destravados > 1 else '')) if destravados else '')
-              if not emite else '"%s" volta a sair na nota fiscal.' % s['nome'], 'success')
+        flash(('"%s" passa a ser sugerido SEM nota fiscal: a caixa de pedido nasce em "Só boleto", mas quem pede pode escolher nota e quem aprova decide.' % s['nome'])
+              if not emite else '"%s" volta a ser sugerido com nota fiscal.' % s['nome'], 'success')
     elif nome != s['nome']:
         flash('"%s" agora se chama "%s".' % (s['nome'], nome), 'success')
     else:
@@ -1039,7 +1031,7 @@ def lancamento_novo():
             lid = FinLancamento.criar(EMP, cliente_id, servico_id, (f.get('descricao') or p['texto']).strip() or p['texto'],
                                       Decimal('1'), valor, destino, _eu().id, vencimento=venc,
                                       observacao=(f.get('observacao') or '').strip() or None, competencia=comp,
-                                      com_nota=False if so_com else (None if destino == 'MENSAL' else (como == 'BOLETO_NOTA' and not p['sem_nota'])),
+                                      com_nota=False if so_com else (None if destino == 'MENSAL' else como == 'BOLETO_NOTA'),
                                       comissao_tipo='FIXO' if so_com else ('SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO')),
                                       comissao_valor=valor if so_com else (None if p['travado'] else (f.get('comissao_valor') or None)),
                                       pagador_cliente_id=pagador, origem=p['origem'])
@@ -1148,13 +1140,14 @@ def _itens_do_lancamento(l, dona=''):
             return [{'servico_id': i['servico_id'], 'nome': i['descricao'] + dona, 'valor': Decimal(str(i['valor_total'])),
                      'emite_nota': bool(i['emite_nota']) and nota_ok, 'origem': 'honorarios'} for i in its]
     if int(l.get('n_itens') or 0) > 1:
-        # 11/12/2026: pedido com vários serviços — uma linha por serviço na nota e no boleto (a nota só com os que entram;
-        # "Só boleto" tira todos). Parcela de pedido dividido não chega aqui (o _dividir apaga as linhas).
+        # 11/12/2026: pedido com vários serviços — uma linha por serviço na nota e no boleto. A nota é decisão do PEDIDO
+        # (quem aprova: "Boleto + nota" leva todas as linhas; "Só boleto" tira todas) — Anderson: "permitir que todos os
+        # serviços mandem nota fiscal e eu defino". Parcela de pedido dividido não chega aqui (o _dividir apaga as linhas).
         its = FinLancamento.itens(l['id'])
         if its and sum((Decimal(str(i['valor'])) for i in its), Decimal('0')) == Decimal(str(l['valor_total'])):
-            nota_ok = bool(l['com_nota']) if l.get('com_nota') is not None else True
+            nota_ok = _sai_na_nota(l)
             return [{'servico_id': i['servico_id'], 'nome': (i['descricao'] or i['servico_nome']) + dona, 'valor': Decimal(str(i['valor'])),
-                     'emite_nota': bool(i['emite_nota']) and nota_ok, 'origem': 'honorarios'} for i in its]
+                     'emite_nota': nota_ok, 'origem': 'honorarios'} for i in its]
     return [{'servico_id': l['servico_id'], 'nome': (l['descricao'] or l['servico_nome']) + dona, 'valor': Decimal(str(l['valor_total'])),
              'emite_nota': _sai_na_nota(l), 'origem': 'honorarios'}]
 
@@ -1266,7 +1259,8 @@ def _cobrar_avulso(l, usuario_id, conta_id=None):
         form = MultiDict([('serie', str(serie or '')), ('competencia', competencia.isoformat()),
                           ('tomador_cliente_id', str(paga)), ('descricao', (l['descricao'] or l['servico_nome']) + dona),
                           ('linhas_nota', _json.dumps(linhas_nota, ensure_ascii=False) if linhas_nota else ''),
-                          ] + [('item_servico_id', str(i['servico_id'])) for i in itens] + [('item_valor', str(i['valor'])) for i in itens])
+                          ] + [('item_servico_id', str(i['servico_id'])) for i in itens] + [('item_valor', str(i['valor'])) for i in itens]
+                            + [('item_emite_nota', '1' if i['emite_nota'] else '0') for i in itens])     # 11/12/2026: a decisão de nota é do pedido, não do catálogo
         try:
             pedido = nfse_emissor.pedido_do_form(form, l['empresa_id'], cfg)
             pedido.origem = 'lancamento'
@@ -1459,10 +1453,7 @@ def lancamento_aprovar(lid):
                 destino, com_nota, venc = 'MENSAL', None, None
                 comp = FinLoteMensal.competencia_aberta(EMP, _data(request.form.get('competencia')) or l['competencia'], l['cliente_id'])
             else:
-                destino, com_nota = 'AVULSO', 1 if como == 'BOLETO_NOTA' else 0
-                if com_nota and not l.get('emite_nota', 1):
-                    com_nota = 0            # trava do cadastro do serviço: nunca sai em nota
-                    flash('"%s" não entra na nota fiscal (trava do cadastro do serviço): sozinho sai só com boleto; na mensalidade entra no boleto e fica fora da nota.' % l['servico_nome'], 'info')
+                destino, com_nota = 'AVULSO', 1 if como == 'BOLETO_NOTA' else 0      # 11/12/2026: quem aprova decide a nota; a marca do catálogo é só sugestão
                 venc = _data(request.form.get('vencimento')) or l['vencimento']
                 if not venc or venc < _hoje_br():
                     raise ValueError
@@ -1609,7 +1600,7 @@ def lancamento_editar(lid):
         so_com = p['origem'] == 'COMISSAO'              # 11/12/2026: só a comissão (pode virar cobrança e vice-versa ao alterar)
         FinLancamento.editar(lid, p['cliente_id'], p['servico_id'], (f.get('descricao') or p['texto']).strip() or p['texto'], p['valor'], destino,
                              vencimento=p['venc'], observacao=(f.get('observacao') or '').strip() or None, competencia=p['comp'],
-                             com_nota=False if so_com else (None if destino == 'MENSAL' else (p['como'] == 'BOLETO_NOTA' and not p['sem_nota'])),
+                             com_nota=False if so_com else (None if destino == 'MENSAL' else p['como'] == 'BOLETO_NOTA'),
                              comissao_tipo='FIXO' if so_com else ('SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO')),
                              comissao_valor=p['valor'] if so_com else (None if p['travado'] else (f.get('comissao_valor') or None)),
                              pagador_cliente_id=p['pagador'], parcelas=1 if so_com else n, parcelas_datas=None if so_com else datas, origem=p['origem'])
