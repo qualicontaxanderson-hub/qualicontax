@@ -557,7 +557,7 @@
                         </button>
                     </div>
                     <small class="cf-hint pj-only">É o e-mail registrado no CNPJ: vem pela busca, não se digita. Se for o e-mail de quem recebe os documentos, transforme em contato.</small>
-                    <small class="cf-hint pf-only">Recebe os boletos, documentos e avisos de todos os departamentos.</small>
+                    <small class="cf-hint pf-only">É o <b>Contato comercial</b> da pessoa (na ficha fica em "Contato comercial"): boleto, documento e aviso vão para cá.</small>
                 </div>
                 <div class="cf-fg cf-s3">
                     <label class="cf-lbl" for="telefone">Telefone <span class="cf-opt">(fixo)</span> <span class="cf-rf pj-only">Receita</span></label>
@@ -565,7 +565,7 @@
                            value="{{ cliente.telefone if cliente else '' }}">
                 </div>
                 <div class="cf-fg cf-s3">
-                    <label class="cf-lbl" for="celular">Celular <span class="cf-req pf-only">*</span><span class="cf-opt pj-only">(se a Receita trouxer)</span></label>
+                    <label class="cf-lbl" for="celular">Celular <span class="cf-req pf-only">*</span><span class="cf-rf pj-only">Receita</span></label>
                     <input type="text" id="celular" name="celular" class="cf-ctrl phone-mask" placeholder="(00) 00000-0000"
                            value="{{ cliente.celular if cliente else '' }}">
                 </div>
@@ -579,7 +579,7 @@
                 </div>
             </div>
 
-            <p class="cf-seclabel cf-seclabel-sep">Contatos
+            <p class="cf-seclabel cf-seclabel-sep"><span class="pj-only">Contato comercial</span><span class="pf-only">Outras pessoas</span>
                 <span class="cf-seclabel-note pj-only">quem recebe boletos, documentos e avisos de cada departamento</span>
                 <span class="cf-seclabel-note pf-only">outras pessoas que também recebem (cônjuge, filho, secretária…) — a própria pessoa já é o contato acima</span>
             </p>
@@ -1521,7 +1521,8 @@ function toggleTipoFields() {
     document.querySelectorAll('.pj-only').forEach(function (el) { el.style.display = (tipo === 'PJ') ? '' : 'none'; });
     // 05/11/2026 (Anderson): "deixar travado o e-mail e telefone" — na empresa os dois são os do CNPJ e
     // só a busca (ou a vigia) preenche; ninguém digita. Na pessoa física continuam livres.
-    ['email', 'telefone'].forEach(function (id) {
+    // 09/12/2026 (Anderson): o celular da empresa também (o que o CNPJ tem fica inalterado).
+    ['email', 'telefone', 'celular'].forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
         el.readOnly = (tipo === 'PJ');

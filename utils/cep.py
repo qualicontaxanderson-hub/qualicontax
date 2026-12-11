@@ -58,3 +58,48 @@ def consultar(cep):
     if falhas == len(_FONTES):
         raise CepIndisponivel(d)
     return None
+
+
+# ---------------------------------------------------------------------------
+# 09/12/2026 — Anderson: "não permitir que cadastrem CEP que não condiza com o município e o estado".
+# Caso real: FLAVIO RODRIGUES DA MATA com CEP de 7 dígitos (6403500) em Teresina/PI; a Efí recusou o boleto.
+# ---------------------------------------------------------------------------
+class CepNaoConfere(ValueError):
+    """CEP sem 8 números, que não existe nos Correios ou de outro município/UF."""
+
+
+def _chave(v):
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(v or '')).encode('ascii', 'ignore').decode().upper()
+    return re.sub(r'[^A-Z0-9]', '', t)
+
+
+def formatar(cep):
+    d = re.sub(r'\D', '', cep or '')
+    return '%s-%s' % (d[:5], d[5:]) if len(d) == 8 else (cep or '')
+
+
+def conferir(cep, cidade, uf):
+    """Confere o CEP contra a cidade e a UF informadas. Levanta CepNaoConfere (um ValueError) quando o CEP
+    não tem 8 números, não existe em nenhuma das três fontes, ou é de outro município/UF. Devolve os dados
+    do CEP; devolve None quando as três fontes estavam fora do ar (aí o cadastro segue, com aviso no log —
+    uma queda dos Correios não pode travar o escritório)."""
+    d = re.sub(r'\D', '', cep or '')
+    if not d:
+        raise CepNaoConfere('Informe o CEP.')
+    if len(d) != 8:
+        raise CepNaoConfere('O CEP precisa ter 8 números: %s tem %d. Confira no comprovante de endereço.' % (cep, len(d)))
+    try:
+        r = consultar(d)
+    except CepIndisponivel:
+        logger.warning('[cep] conferência pulada (fontes fora do ar) para %s', d)
+        return None
+    if not r:
+        raise CepNaoConfere('O CEP %s não existe nos Correios: confira o número.' % formatar(d))
+    loc, ufc = (r.get('localidade') or '').strip(), (r.get('uf') or '').strip().upper()
+    cid_ok = not loc or not (cidade or '').strip() or _chave(cidade) == _chave(loc)
+    uf_ok = not ufc or not (uf or '').strip() or _chave(uf) == _chave(ufc)
+    if not (cid_ok and uf_ok):
+        raise CepNaoConfere('O CEP %s é de %s/%s, e o endereço diz %s/%s. Confira o CEP ou a cidade: os dois têm de bater.'
+                            % (formatar(d), loc.upper() or '?', ufc or '?', (cidade or '?').upper(), (uf or '?').upper()))
+    return r

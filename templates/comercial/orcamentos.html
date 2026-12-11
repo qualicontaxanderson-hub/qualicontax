@@ -60,6 +60,8 @@
 .oc-emp-bt > i { color:#94a3b8; }
 /* quem pediu só pelos contatos (25/11/2026): bloco no molde "E-mails da cobrança" da caixa de Lançamentos */
 .ns-mail { margin-top:10px; border:1px solid #cfe3d7; border-radius:12px; padding:9px 12px 10px; background:#f6fbf8; } .ns-mail[hidden] { display:none; } .ns-mail-h { display:flex; align-items:center; gap:8px; font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#0f3d2e; flex-wrap:wrap; } .ns-mail-h i { color:#16a34a; } .ns-mail-h small { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; color:#64748b; font-size:11.5px; text-align:right; } .ns-mail-l { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .ns-mail-l span, .ns-mail-l label { display:inline-flex; align-items:center; gap:7px; border:1.5px solid #bfe3cc; background:#fff; border-radius:999px; padding:5px 11px 5px 8px; font-size:12.5px; cursor:pointer; max-width:100%; min-width:0; } .ns-mail-l label input { margin:0; accent-color:#16a34a; flex:0 0 auto; } .ns-mail-l span i { color:#16a34a; font-size:12px; } .ns-mail-l span b, .ns-mail-l label b { font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; } .ns-mail-l span small, .ns-mail-l label small { color:#64748b; white-space:nowrap; } .ns-mail-l label.off { opacity:.5; border-style:dashed; } .ns-mail.red { background:#fef2f2; border-color:#fecaca; } .ns-mail.red .ns-mail-h, .ns-mail.red .ns-mail-h i { color:#991b1b; } .ns-mail-txt { font-size:12.5px; color:#7f1d1d; margin-top:6px; line-height:1.45; } .ns-mail-txt.amb { color:#92400e; } .ns-mail-f { display:grid; grid-template-columns:1.1fr 1.4fr .9fr; gap:8px; margin-top:8px; } .ns-mail-f .ns-in { height:36px; font-size:13px; } .ns-mail-ac { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; } .ns-mail-ac .ns-bt { padding:7px 12px; font-size:12.5px; border-radius:10px; } .ns-mail-ac .ns-bt.prim { font-size:12.5px; padding:8px 14px; box-shadow:none; } .ns-mail-ac a { font-size:12.5px; font-weight:700; color:#15803d; text-decoration:none; } .ns-mail-ac a:hover { text-decoration:underline; } .ns-mail-ok { font-size:12.5px; color:#15803d; font-weight:700; margin-top:6px; } @media (max-width:980px) { .ns-mail-f { grid-template-columns:minmax(0,1fr); } }
+/* 09/12/2026: cadastro para a cobrança (telefone e endereço inteiro, além do e-mail) — o que falta vira link para a ficha */
+.ns-cad { margin-top:9px; padding-top:8px; border-top:1px dashed #cfe3d7; } .ns-cad-h { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#0f3d2e; display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .ns-cad-h i { color:#16a34a; } .ns-cad-h small { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; color:#64748b; font-size:11.5px; } .ns-cad-l { display:flex; flex-direction:column; gap:5px; margin-top:7px; } .ns-cad-l span, .ns-cad-l a { display:flex; align-items:center; gap:8px; font-size:12.5px; border-radius:10px; padding:6px 10px; border:1px solid #bfe3cc; background:#fff; min-width:0; text-decoration:none; color:inherit; } .ns-cad-l i { font-size:12px; color:#16a34a; flex:0 0 auto; } .ns-cad-l b { font-weight:800; color:#0f172a; white-space:nowrap; } .ns-cad-l small { color:#64748b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; } .ns-cad-l a.falta { border-color:#fecaca; background:#fef2f2; flex-wrap:wrap; } .ns-cad-l a.falta i { color:#b91c1c; } .ns-cad-l a.falta b { color:#991b1b; } .ns-cad-l a.falta small { color:#7f1d1d; white-space:normal; flex:1 1 160px; } .ns-cad-l a.falta em { font-style:normal; font-weight:800; color:#b91c1c; white-space:nowrap; font-size:12px; margin-left:auto; } .ns-cad-l a.falta:hover em { text-decoration:underline; } .ns-mail.red .ns-cad { border-top-color:#fecaca; } .ns-mail.red .ns-cad-h, .ns-mail.red .ns-cad-h i { color:#991b1b; }
 .oc-sol-l { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .oc-sol-l button { border:1px solid #d7e3dc; background:#fff; border-radius:12px; padding:7px 11px; font:inherit; font-size:12.5px; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:1px; min-width:0; color:#0f172a; }
 .oc-sol-l button b { font-size:13px; } .oc-sol-l button small { color:#64748b; font-size:11.5px; } .oc-sol-l button.on { border-color:#16a34a; background:#ecfdf3; box-shadow:0 0 0 2px #bbf7d0; } .oc-sol-l button.on b { color:#166534; }
 .oc-sol-l button:disabled { opacity:.55; cursor:not-allowed; } .oc-sol-l button:disabled small { color:#b91c1c; }
@@ -376,7 +378,20 @@
   window.ocIntSet = function (b) { if (!b) return; $('ocInterno').value = b.dataset.v; document.querySelectorAll('#ocIntOps .ns-op').forEach(function (x) { x.classList.toggle('on', x === b); }); $('ocSolSec').hidden = b.dataset.v === '1'; ocResumo(); };
   // ── quem pediu: só contato com e-mail (25/11/2026 — Anderson: "não pode aparecer opção para digitar") ──
   var ocSolCid = null, ocSolDados = null, ocSolPre = '';
-  function ocSolZera() { ocSolCid = null; ocSolDados = null; ocSolPre = ''; $('ocSolNome').value = ''; $('ocSolEmail').value = ''; $('ocSolFone').value = ''; var b = $('ocSol'); b.hidden = true; b.innerHTML = ''; }
+  // 09/12/2026 — Anderson: "faltou telefone, tem que cadastrar; faltou endereço, tem que cadastrar": o que o banco pede
+  // além do e-mail. O que falta vira link direto para a ficha; o orçamento só segue com tudo no lugar.
+  var ocCadPend = [];
+  function ocCadBloco(d) {
+    var pend = ((d && d.pendencias) || []).filter(function (p) { return p.chave !== 'email'; });
+    var ok = ((d && d.completo) || []).filter(function (p) { return p.chave !== 'email'; });
+    ocCadPend = pend;
+    if (!pend.length && !ok.length) return '';
+    var h = '<div class="ns-cad"><div class="ns-cad-h"><i class="fas fa-id-card"></i> Cadastro para a cobrança <small>o banco pede e-mail, telefone e endereço inteiro</small></div><div class="ns-cad-l">';
+    ok.forEach(function (p) { h += '<span><i class="fas fa-circle-check"></i><b>' + esc(p.titulo) + '</b><small>' + esc(p.texto) + '</small></span>'; });
+    pend.forEach(function (p) { h += '<a class="falta" href="' + esc((d.ficha || '') + (p.ancora || '')) + '" target="_blank" rel="noopener"><i class="fas fa-triangle-exclamation"></i><b>' + esc(p.titulo) + '</b><small>' + esc(p.texto) + '</small><em>abrir o cadastro <i class="fas fa-arrow-up-right-from-square"></i></em></a>'; });
+    return h + '</div></div>';
+  }
+  function ocSolZera() { ocSolCid = null; ocSolDados = null; ocSolPre = ''; ocCadPend = []; $('ocSolNome').value = ''; $('ocSolEmail').value = ''; $('ocSolFone').value = ''; var b = $('ocSol'); b.hidden = true; b.innerHTML = ''; }
   function ocSolCarrega(cid) {
     var box = $('ocSol');
     if (!cid) { ocSolZera(); return; }
@@ -393,17 +408,19 @@
     var lista = (d.contatos || []).slice();
     if (d.pf && d.pessoa) lista.unshift({ nome: d.pessoa.nome, cargo: 'a própria pessoa', email: d.pessoa.email || '', fone: d.pessoa.fone || '', principal: true });
     var com = lista.filter(function (c) { return c.email; });
+    var cad = ocCadBloco(d);
     var ac = '<div class="ns-mail-ac"><button type="button" class="ns-bt prim" onclick="ocSolContato()"><i class="fas fa-user-plus"></i> Adicionar contato</button>'
            + '<a href="' + esc(d.cadastro || '#') + '" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i> abrir o cadastro</a> '
            + '<button type="button" class="ns-bt" onclick="ocSolRecarrega()"><i class="fas fa-rotate"></i> conferir de novo</button></div>';
     if (com.length) {
-      box.className = 'ns-mail';
+      box.className = 'ns-mail' + (ocCadPend.length ? ' red' : '');
       var h = '<div class="ns-mail-h"><i class="fas fa-user"></i> Quem pediu o serviço <small>toque no contato · o e-mail vem do cadastro</small></div><div class="oc-sol-l">';
       lista.forEach(function (c, i) {
         h += '<button type="button" data-i="' + i + '"' + (c.email ? '' : ' disabled title="sem e-mail no cadastro: não pode pedir"') + '><b>' + esc(c.nome) + (c.cargo ? ' <span style="font-weight:600;color:#64748b">· ' + esc(c.cargo) + '</span>' : '') + '</b><small>' + (c.email ? esc(c.email) + (c.fone ? ' · ' + esc(c.fone) : '') : 'sem e-mail no cadastro') + '</small></button>';
       });
       h += '</div>' + (aviso ? '<div class="ns-mail-ok"><i class="fas fa-circle-check"></i> ' + esc(aviso) + '</div>' : '');
-      box.innerHTML = h + ac;
+      if (ocCadPend.length) h += '<div class="ns-mail-txt">O cadastro de ' + esc(d.nome) + ' está incompleto para a cobrança: sem isso o banco não registra o boleto, então o orçamento não segue. Complete na ficha (links abaixo) e toque em "conferir de novo".</div>';
+      box.innerHTML = h + cad + ac;
       box.querySelectorAll('.oc-sol-l button').forEach(function (b) { b.addEventListener('click', function () { ocSolEscolhe(lista[parseInt(b.dataset.i, 10)], b); }); });
       var pre = ocSolPre ? com.filter(function (c) { return c.email === ocSolPre; })[0] : null;
       var alvo = pre || (com.length === 1 ? com[0] : null);
@@ -411,7 +428,7 @@
     } else {
       box.className = 'ns-mail red';
       box.innerHTML = '<div class="ns-mail-h"><i class="fas fa-triangle-exclamation"></i> Ninguém com e-mail para pedir</div>'
-        + '<div class="ns-mail-txt">' + esc(d.nome) + ' não tem contato com e-mail. Quem pede o serviço recebe o orçamento e o código de aceite por e-mail, então o orçamento não segue. Inclua o contato (botão abaixo) e ele aparece aqui.</div>' + ac;
+        + '<div class="ns-mail-txt">' + esc(d.nome) + ' não tem contato com e-mail. Quem pede o serviço recebe o orçamento e o código de aceite por e-mail, então o orçamento não segue. Inclua o contato (botão abaixo) e ele aparece aqui.</div>' + cad + ac;
     }
     ocResumo();
   }
@@ -555,6 +572,7 @@
     if (!cli) falta = 'Escolha a empresa.'; else if (!n && !falta) falta = 'Ponha ao menos um serviço com valor.'; else if ((ct === 'PCT' || ct === 'FIXO') && !cv) falta = falta || 'Diga quanto é a comissão pedida.';
     if (!falta && ent) { if (!entV) falta = 'Entrada + a combinar: diga o valor da entrada.'; else if (entV >= tot) falta = 'A entrada precisa ser menor que o total.'; else if (!entD) falta = 'Diga quando a entrada vence.'; else if (como === 'MENSAL') falta = 'Entrada + a combinar é para boleto, não para a mensalidade.'; else if (por) falta = 'Entrada + a combinar só com um boleto para tudo.'; }
     if (!falta && $('ocInterno').value !== '1' && !$('ocSolEmail').value.trim()) falta = $('ocSol').classList.contains('red') ? 'Sem contato com e-mail: inclua o contato que pediu o serviço (botão "Adicionar contato").' : 'Toque no contato que pediu o serviço (ou marque "Só controle interno").';
+    if (!falta && ocCadPend.length) falta = 'Cadastro incompleto para a cobrança (' + ocCadPend.map(function (p) { return p.titulo.toLowerCase(); }).join(' e ') + '): complete na ficha e toque em "conferir de novo".';
     var abert = !!(cli && cli.pf && ocTemAbertura()); $('ocNovaSec').hidden = !abert;      // PF + Abertura de empresa → nome da empresa nova (25/11/2026)
     if (!falta && abert && !$('ocNova').value.trim()) falta = 'Abertura de empresa para pessoa física: diga o nome da empresa nova.';
     if (!falta && como === 'MENSAL' && cli && !cli.mensal) falta = 'Esta empresa não tem honorários mensais: cobre com boleto.';

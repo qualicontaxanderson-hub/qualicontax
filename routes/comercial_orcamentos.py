@@ -394,14 +394,21 @@ def orcamento_contatos(cid):
                  'fone': r['fone'] or '', 'principal': bool(r['principal'])} for r in rows]
     pessoa = None
     if pf:                                   # pessoa física: ela mesma é quem pede, com o e-mail dela (se for de verdade)
-        em = (c.get('email') or '').strip().lower()
-        pessoa = {'nome': c['nome'], 'email': em if (em and '@' in em and not email_falso(em)) else '', 'fone': c.get('celular') or ''}
+        # 09/12/2026: se ela já está no Contato comercial (contato com o nome dela), não aparece duas vezes
+        from models.contato_cliente import _nome_chave
+        if not any(_nome_chave(r['nome']) == _nome_chave(c['nome']) for r in rows):
+            em = (c.get('email') or '').strip().lower()
+            pessoa = {'nome': c['nome'], 'email': em if (em and '@' in em and not email_falso(em)) else '', 'fone': c.get('celular') or ''}
     from models.socio_cliente import SocioCliente
     from utils.texto import nome_proprio as np
     socios = [] if pf else [{'nome': s.get('nome') or '', 'nome_proprio': np(s.get('nome') or ''), 'cargo': s.get('qualificacao') or 'Sócio',
                              'email': s.get('email') or '', 'telefone': s.get('telefone') or ''} for s in (SocioCliente.get_by_cliente(cid) or [])]
+    # 09/12/2026: o que o cadastro precisa ter para a cobrança sair (e-mail, telefone, endereço inteiro) — a caixa mostra e trava
+    from utils.cobranca_pronta import situacao
+    sit = situacao(cid)
     return jsonify({'ok': True, 'nome': c['nome'], 'pf': pf, 'contatos': contatos, 'pessoa': pessoa, 'socios': socios,
-                    'cadastro': url_for('clientes.detalhes', id=cid) + '#contatos'})
+                    'cadastro': url_for('clientes.detalhes', id=cid) + '#contatos',
+                    'ficha': url_for('clientes.detalhes', id=cid), 'pendencias': sit['pendencias'], 'completo': sit['ok']})
 
 
 # ───────────────────────── montar e alterar ─────────────────────────

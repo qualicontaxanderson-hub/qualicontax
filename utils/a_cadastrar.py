@@ -27,7 +27,7 @@ PENDENCIAS_EMPRESA = [
     ('contato_celular', 'Celular do contato', 'amb', 'há contato sem celular (obrigatório desde 05/11/2026)'),
     # 17/11/2026 (Anderson): "na PESSOA FÍSICA o contato comercial tem que ser facultativo porque quase todos os PF
     # respondem por si mesmos" — o que a pessoa física precisa ter é um e-mail (o dela ou de um contato).
-    ('contato', 'E-mail da pessoa', 'verm', 'pessoa física sem e-mail no cadastro e sem contato com e-mail (é por ele que vão boletos e documentos; o contato comercial é opcional)'),
+    ('contato', 'E-mail da pessoa', 'verm', 'pessoa física sem e-mail no Contato comercial (é por ele que vão boletos e documentos; o contato com o nome dela é a própria pessoa)'),
     # 09/11/2026 (Anderson): "O A CADASTRAR deve passar a cobrar o documento da pessoa física? SIM" — desde
     # que o Novo grava incompleto, o documento deixou de travar o salvar e passou a ser cobrado aqui.
     ('documento', 'Documento', 'verm', 'pessoa física sem documento de identificação (RG, CNH, CIN...)'),
@@ -40,7 +40,7 @@ PENDENCIAS_EMPRESA = [
     # 15/11/2026 (Anderson): "no cadastro está obrigado a colocar o CELULAR ... deixar puxar o que vier e não colocar
     # obrigatório... somente no Cadastro do Contato" — na empresa (PJ) celular deixou de ser pendência; na pessoa
     # física o contato É a própria pessoa, então continua.
-    ('celular', 'Celular', 'cinza', 'celular da pessoa'),
+    ('celular', 'Celular', 'cinza', 'pessoa física sem celular no Contato comercial'),
     ('ramo', 'Ramo', 'cinza', 'ramo de atividade'),
     ('contador', 'Contador', 'cinza', 'contador responsável'),
     ('origem', 'Origem', 'cinza', 'aberta pela Qualicontax ou contabilidade anterior'),

@@ -899,8 +899,12 @@ def lancamento_cliente_emails(cid):
     socios = [] if c['tipo_pessoa'] == 'PF' else [{'nome': s.get('nome') or '', 'nome_proprio': np(s.get('nome') or ''), 'cargo': s.get('qualificacao') or 'Sócio',
                                                  'email': s.get('email') or '', 'telefone': s.get('telefone') or ''} for s in (SocioCliente.get_by_cliente(cid) or [])]
     pf = {'nome': c['nome'], 'email': c.get('email') or '', 'celular': c.get('celular') or ''} if c['tipo_pessoa'] == 'PF' else None
+    # 09/12/2026: além do e-mail, telefone e endereço inteiro (o que os bancos pedem) — a caixa mostra e trava
+    from utils.cobranca_pronta import situacao
+    sit = situacao(cid)
     return jsonify({'ok': True, 'nome': c['nome'], 'emails': dest, 'falso': falso, 'cadastro': url_for('clientes.detalhes', id=cid) + '#contatos',
-                    'socios': socios, 'pf': pf})
+                    'ficha': url_for('clientes.detalhes', id=cid), 'socios': socios, 'pf': pf,
+                    'pendencias': sit['pendencias'], 'completo': sit['ok']})
 
 
 def _pedido_do_form(f):
@@ -939,11 +943,10 @@ def _pedido_do_form(f):
         pagador = None
     # 25/11/2026 — Anderson: "forçar o usuário a ter o e-mail cadastrado; se não tiver, não deixar avançar". Quem recebe é
     # quem paga (ou a própria empresa); vale a mesma regra do envio (contatos do cadastro; nunca o e-mail do CNPJ).
-    from utils import cobranca_email
-    dest, falso = cobranca_email.emails_do_cliente(pagador or cliente_id)
-    if not dest:
-        raise ValueError('%s não tem contato com e-mail%s. Sem e-mail o boleto não chega: cadastre quem recebe a cobrança antes de pedir.'
-                         % (_nome_cliente(pagador or cliente_id), (' (o e-mail do cadastro, %s, não é de verdade)' % falso) if falso else ''))
+    # 09/12/2026 — Anderson: "faltou e-mail, telefone ou endereço, nem cadastra: tem que ir e cadastrar". A mesma regra
+    # da cobrança (utils.cobranca_pronta): e-mail de contato, telefone e endereço inteiro de quem paga.
+    from utils.cobranca_pronta import exigir
+    exigir([pagador or cliente_id], 'Depois é só pedir de novo.')
     dv = None
     if desc:
         dv = _valor_desconto(desc, valor if desc['sobre'] == 'SERVICO' else _mensal_de(cliente_id),
@@ -1144,7 +1147,13 @@ def _cobrar_avulso(l, usuario_id, conta_id=None):
     t = tomador_do_cliente(paga)
     if not t or not t.get('documento'):
         return False, ['O cadastro da empresa %s não tem CPF/CNPJ para o boleto.' % ('que paga' if paga != l['cliente_id'] else '')]
-    dona = (' — serviço de %s' % l['nome_razao_social']) if paga != l['cliente_id'] else ''
+    # 09/12/2026: confere de novo na hora de cobrar (o cadastro pode ter mudado desde o pedido; orçamentos antigos não
+    # passaram pela trava) — melhor a frase da casa do que a recusa técnica do banco
+    from utils.cobranca_pronta import frase, pendencias
+    pend = pendencias(paga)
+    if pend:
+        return False, [frase(paga, pend) + ' Depois use "Cobrar de novo" no cartão.']
+    dona =(' — serviço de %s' % l['nome_razao_social']) if paga != l['cliente_id'] else ''
     vencimento = l['vencimento'] or (date.today())
     if vencimento < date.today():
         vencimento = date.today()

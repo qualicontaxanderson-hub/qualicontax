@@ -27,6 +27,8 @@
 .ns-pag { margin-top:10px; } .ns-pag label small { display:block; font-weight:500; color:#64748b; font-size:11px; margin-top:2px; } .ns-pag[hidden] { display:none; }
 /* 25/11/2026: e-mails da cobrança no bloco Cliente — quem recebe, trava sem e-mail e cadastro rápido do contato */
 .ns-mail { margin-top:10px; border:1px solid #cfe3d7; border-radius:12px; padding:9px 12px 10px; background:#f6fbf8; } .ns-mail[hidden] { display:none; } .ns-mail-h { display:flex; align-items:center; gap:8px; font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#0f3d2e; flex-wrap:wrap; } .ns-mail-h i { color:#16a34a; } .ns-mail-h small { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; color:#64748b; font-size:11.5px; text-align:right; } .ns-mail-l { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .ns-mail-l span, .ns-mail-l label { display:inline-flex; align-items:center; gap:7px; border:1.5px solid #bfe3cc; background:#fff; border-radius:999px; padding:5px 11px 5px 8px; font-size:12.5px; cursor:pointer; max-width:100%; min-width:0; } .ns-mail-l label input { margin:0; accent-color:#16a34a; flex:0 0 auto; } .ns-mail-l span i { color:#16a34a; font-size:12px; } .ns-mail-l span b, .ns-mail-l label b { font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; } .ns-mail-l span small, .ns-mail-l label small { color:#64748b; white-space:nowrap; } .ns-mail-l label.off { opacity:.5; border-style:dashed; } .ns-mail.red { background:#fef2f2; border-color:#fecaca; } .ns-mail.red .ns-mail-h, .ns-mail.red .ns-mail-h i { color:#991b1b; } .ns-mail-txt { font-size:12.5px; color:#7f1d1d; margin-top:6px; line-height:1.45; } .ns-mail-txt.amb { color:#92400e; } .ns-mail-f { display:grid; grid-template-columns:1.1fr 1.4fr .9fr; gap:8px; margin-top:8px; } .ns-mail-f .ns-in { height:36px; font-size:13px; } .ns-mail-ac { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; } .ns-mail-ac .ns-bt { padding:7px 12px; font-size:12.5px; border-radius:10px; } .ns-mail-ac .ns-bt.prim { font-size:12.5px; padding:8px 14px; box-shadow:none; } .ns-mail-ac a { font-size:12.5px; font-weight:700; color:#15803d; text-decoration:none; } .ns-mail-ac a:hover { text-decoration:underline; } .ns-mail-ok { font-size:12.5px; color:#15803d; font-weight:700; margin-top:6px; } @media (max-width:980px) { .ns-mail-f { grid-template-columns:minmax(0,1fr); } }
+/* 09/12/2026: cadastro para a cobrança (telefone e endereço inteiro, além do e-mail) — o que falta vira link para a ficha */
+.ns-cad { margin-top:9px; padding-top:8px; border-top:1px dashed #cfe3d7; } .ns-cad-h { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#0f3d2e; display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .ns-cad-h i { color:#16a34a; } .ns-cad-h small { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; color:#64748b; font-size:11.5px; } .ns-cad-l { display:flex; flex-direction:column; gap:5px; margin-top:7px; } .ns-cad-l span, .ns-cad-l a { display:flex; align-items:center; gap:8px; font-size:12.5px; border-radius:10px; padding:6px 10px; border:1px solid #bfe3cc; background:#fff; min-width:0; text-decoration:none; color:inherit; } .ns-cad-l i { font-size:12px; color:#16a34a; flex:0 0 auto; } .ns-cad-l b { font-weight:800; color:#0f172a; white-space:nowrap; } .ns-cad-l small { color:#64748b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; } .ns-cad-l a.falta { border-color:#fecaca; background:#fef2f2; flex-wrap:wrap; } .ns-cad-l a.falta i { color:#b91c1c; } .ns-cad-l a.falta b { color:#991b1b; } .ns-cad-l a.falta small { color:#7f1d1d; white-space:normal; flex:1 1 160px; } .ns-cad-l a.falta em { font-style:normal; font-weight:800; color:#b91c1c; white-space:nowrap; font-size:12px; margin-left:auto; } .ns-cad-l a.falta:hover em { text-decoration:underline; } .ns-mail.red .ns-cad { border-top-color:#fecaca; } .ns-mail.red .ns-cad-h, .ns-mail.red .ns-cad-h i { color:#991b1b; }
 .lm-t-pag { background:#fef3c7; color:#92400e; }
 .lm-t-desc { background:#dcfce7; color:#166534; } .tx-c.desc .tx-c-val { color:#15803d; } .lm-junto { font-size:11.5px; color:#166534; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:9px; padding:6px 9px; margin-top:8px; }
 </style>
@@ -1021,30 +1023,48 @@
       nsMailPinta(q, d);
     }).catch(function () { box.innerHTML = '<div class="ns-mail-h"><i class="fas fa-envelope"></i> E-mails da cobrança <small>não consegui conferir o cadastro</small></div><div class="ns-mail-ac"><button type="button" class="ns-bt" onclick="nsMailRecarrega()"><i class="fas fa-rotate"></i> tentar de novo</button></div>'; });
   }
+  // 09/12/2026 — Anderson: "faltou telefone, tem que cadastrar; faltou endereço, tem que cadastrar": o que o banco pede
+  // além do e-mail. O que falta vira link direto para a ficha; a caixa só segue com tudo no lugar.
+  var nsCadPend = [];
+  function nsCadBloco(d) {
+    var pend = ((d && d.pendencias) || []).filter(function (p) { return p.chave !== 'email'; });
+    var ok = ((d && d.completo) || []).filter(function (p) { return p.chave !== 'email'; });
+    nsCadPend = pend;
+    if (!pend.length && !ok.length) return '';
+    var h = '<div class="ns-cad"><div class="ns-cad-h"><i class="fas fa-id-card"></i> Cadastro para a cobrança <small>o banco pede e-mail, telefone e endereço inteiro</small></div><div class="ns-cad-l">';
+    ok.forEach(function (p) { h += '<span><i class="fas fa-circle-check"></i><b>' + esc(p.titulo) + '</b><small>' + esc(p.texto) + '</small></span>'; });
+    pend.forEach(function (p) { h += '<a class="falta" href="' + esc((d.ficha || '') + (p.ancora || '')) + '" target="_blank" rel="noopener"><i class="fas fa-triangle-exclamation"></i><b>' + esc(p.titulo) + '</b><small>' + esc(p.texto) + '</small><em>abrir o cadastro <i class="fas fa-arrow-up-right-from-square"></i></em></a>'; });
+    return h + '</div></div>';
+  }
   function nsMailPinta(q, d, aviso) {
     var box = $('nsMail'), lista = (d && d.emails) || []; nsMailDados = d;
+    var cad = nsCadBloco(d);
     var quem = (pagador() ? 'Quem paga, ' : '') + esc(q.nome);
     var ac = '<div class="ns-mail-ac"><button type="button" class="ns-bt prim" onclick="nsMailContato()"><i class="fas fa-user-plus"></i> Adicionar contato</button>'
            + '<a href="' + esc(d.cadastro || '#') + '" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i> abrir o cadastro</a> '
            + '<button type="button" class="ns-bt" onclick="nsMailRecarrega()"><i class="fas fa-rotate"></i> conferir de novo</button></div>';
     if (lista.length) {
-      nsMailOk = true; box.className = 'ns-mail';
+      nsMailOk = !nsCadPend.length; box.className = 'ns-mail' + (nsCadPend.length ? ' red' : '');
       var h = '<div class="ns-mail-h"><i class="fas fa-envelope"></i> E-mails da cobrança <small>' + (lista.length === 1 ? 'o boleto vai para este e-mail' : 'o boleto vai para estes ' + lista.length + ' e-mails') + ' · para mudar, mexa no contato do cadastro</small></div><div class="ns-mail-l">';
       lista.forEach(function (e) { h += '<span><i class="fas fa-circle-check"></i><b>' + esc(e.email) + '</b><small>' + esc((e.nome ? e.nome.split(' ')[0] + ' · ' : '') + e.fonte) + '</small></span>'; });
       h += '</div>' + (aviso ? '<div class="ns-mail-ok"><i class="fas fa-circle-check"></i> ' + esc(aviso) + '</div>' : '');
       if (d.falso) h += '<div class="ns-mail-txt amb">O e-mail do cadastro da empresa (' + esc(d.falso) + ') não é de verdade e fica de fora.</div>';
-      box.innerHTML = h + ac;
+      if (nsCadPend.length) h += '<div class="ns-mail-txt">O cadastro de ' + quem + ' está incompleto para a cobrança: sem isso o banco não registra o boleto, então o pedido não segue. Complete na ficha (links abaixo) e toque em "conferir de novo".</div>';
+      box.innerHTML = h + cad + ac;
     } else {
       nsMailOk = false; box.className = 'ns-mail red';
       box.innerHTML = '<div class="ns-mail-h"><i class="fas fa-triangle-exclamation"></i> Sem e-mail para a cobrança</div>'
-        + '<div class="ns-mail-txt">' + quem + ' não tem contato com e-mail' + (d.falso ? ' (o e-mail do cadastro, ' + esc(d.falso) + ', não é de verdade)' : '') + '. Sem e-mail o boleto não chega ao cliente, então o pedido não segue. Inclua o contato que recebe a cobrança, igual no cadastro:</div>' + ac;
+        + '<div class="ns-mail-txt">' + quem + ' não tem contato com e-mail' + (d.falso ? ' (o e-mail do cadastro, ' + esc(d.falso) + ', não é de verdade)' : '') + '. Sem e-mail o boleto não chega ao cliente, então o pedido não segue. Inclua o contato que recebe a cobrança, igual no cadastro:</div>' + cad + ac;
     }
     resumo();
   }
   function nsMailFalta() {
     var b = $('nsMail');
     if (!b || b.hidden) return 'Escolha o cliente.';
-    if (b.classList.contains('red')) return 'Sem e-mail de cobrança: inclua o contato que recebe o boleto (botão "Adicionar contato") antes de seguir.';
+    if (b.classList.contains('red')) {
+      if (nsCadPend.length && (nsMailDados && (nsMailDados.emails || []).length)) return 'Cadastro incompleto para a cobrança (' + nsCadPend.map(function (p) { return p.titulo.toLowerCase(); }).join(' e ') + '): complete na ficha e toque em "conferir de novo".';
+      return 'Sem e-mail de cobrança: inclua o contato que recebe o boleto (botão "Adicionar contato") antes de seguir.';
+    }
     return 'Ainda conferindo os e-mails do cliente; aguarde um instante.';
   }
   window.nsMailRecarrega = function (aviso) { var q = nsMailQuem(); if (!q) return; nsMailCid = null; var box = $('nsMail'); nsMailCarrega(); if (aviso) box.dataset.aviso = aviso; };

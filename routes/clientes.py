@@ -282,6 +282,33 @@ def _sincronizar_contato_pf(cliente_id, form=None):
                               origem='cadastro da pessoa física (a própria pessoa)'))
 
 
+def _espelhar_contato_pf(cliente_id):
+    """Pessoa física (09/12/2026, Anderson: "Só ter o CONTATO COMERCIAL"): o cartão "Contato da pessoa" saiu da
+    ficha, e celular, telefone e e-mail dela passam a ser alterados no contato. Quem ainda lê `clientes.celular/
+    telefone/email` (cobrança, WhatsApp, qualificação, A CADASTRAR) continua certo porque este espelho copia do
+    contato para o cadastro: o contato com o nome dela; senão o principal; senão o primeiro ativo. Sem contato
+    ativo nenhum, o cadastro fica como está (não apaga)."""
+    c = Cliente.get_by_id(cliente_id)
+    if not c or c.get('tipo_pessoa') != 'PF':
+        return False
+    ativos = [k for k in (ContatoCliente.get_by_cliente(cliente_id) or []) if k.get('ativo', 1)]
+    if not ativos:
+        return False
+    fonte = (_contato_da_pessoa_pf(cliente_id, c.get('nome_razao_social'))
+             or next((k for k in ativos if k.get('principal')), None) or ativos[0])
+    novo = {'celular': (fonte.get('celular') or '').strip() or None,
+            'telefone': (fonte.get('telefone') or '').strip() or None,
+            'email': ((fonte.get('email') or '').strip().lower() or None)}
+    antes = {k: (c.get(k) or None) for k in novo}
+    if {k: (v or '').strip().lower() for k, v in antes.items()} == {k: (v or '').strip().lower() for k, v in novo.items()}:
+        return False
+    execute_query('UPDATE clientes SET celular = %s, telefone = %s, email = %s, alterado_em = CURRENT_TIMESTAMP WHERE id = %s',
+                  (novo['celular'], novo['telefone'], novo['email'], cliente_id), fetch=False)
+    registrar('escrita.alterou_cliente', 'cadastros', tabela='clientes', registro_id=cliente_id,
+              antes=antes, depois=dict(novo, origem='espelho do Contato comercial (%s)' % (fonte.get('nome') or '')))
+    return True
+
+
 def _obrigatorios_faltando(form, avulso=False, cliente_id=None):
     """Grupo, e-mail, celular e ramo de atividade (07/10/2026): exigidos de
     TODO cadastro — cliente e avulso, novo e edição. A tela confere antes de
@@ -1717,6 +1744,8 @@ def novo():
                         pais=endereco_data['pais'],
                         principal=endereco_data['principal']
                     )
+                except ValueError as e:      # 09/12/2026: CEP que não bate com a cidade/UF — o cadastro fica, o endereço não
+                    flash('O cadastro foi salvo, mas o endereço não: %s' % e, 'warning')
                 except Exception as e:
                     # Se houver erro no endereço, não impede a criação do cliente
                     print(f"Erro ao salvar endereço: {e}")
@@ -2146,6 +2175,14 @@ def salvar_campos(id):
         return jsonify(ok=False, erro='A cobrança dos honorários é alterada pelo Financeiro.'), 403
 
     pj = cliente.get('tipo_pessoa') != 'PF'
+    # 09/12/2026 (Anderson): telefone e e-mail do cadastro não se digitam mais. Na empresa são os do CNPJ (vêm da
+    # Receita pelo botão "Atualizar pela Receita"); na pessoa física moram no Contato comercial (o cartão espelha).
+    _fixos = [k for k in ('celular', 'telefone', 'email') if k in campos]
+    if _fixos:
+        return jsonify(ok=False, erro=('%s: é o que está no CNPJ, na Receita Federal. Não se altera aqui: use "Atualizar pela Receita". '
+                                       'Quem recebe boleto, documento e aviso é o Contato comercial.' if pj else
+                                       '%s da pessoa física fica no Contato comercial: altere lá (lápis do contato com o nome dela).')
+                       % ' e '.join(_ROTULO_CAMPO[k] for k in _fixos)), 400
     sets, antes, depois, erros = {}, {}, {}, []
     for k, v in campos.items():
         v = '' if v is None else str(v).strip() if not isinstance(v, list) else v
@@ -3112,6 +3149,8 @@ def editar(id):
                                 pais='Brasil',
                                 principal=True
                             )
+                    except ValueError as endereco_error:   # 09/12/2026: CEP que não bate com a cidade/UF
+                        flash('O cadastro foi salvo, mas o endereço não: %s' % endereco_error, 'warning')
                     except Exception as endereco_error:
                         print(f"Erro ao salvar endereço do cliente {id}: {endereco_error}")
                 
@@ -3387,20 +3426,24 @@ def ie_isenta(id):
 @login_required
 def novo_endereco(cliente_id):
     """Adicionar novo endereço"""
-    endereco_id = EnderecoCliente.create(
-        cliente_id=cliente_id,
-        tipo=request.form.get('tipo'),
-        cep=request.form.get('cep'),
-        logradouro=request.form.get('logradouro'),
-        numero=request.form.get('numero'),
-        complemento=request.form.get('complemento'),
-        bairro=request.form.get('bairro'),
-        cidade=request.form.get('cidade'),
-        estado=request.form.get('estado'),
-        pais=request.form.get('pais', 'Brasil'),
-        principal=request.form.get('principal') == 'on'
-    )
-    
+    try:
+        endereco_id = EnderecoCliente.create(
+            cliente_id=cliente_id,
+            tipo=request.form.get('tipo'),
+            cep=request.form.get('cep'),
+            logradouro=request.form.get('logradouro'),
+            numero=request.form.get('numero'),
+            complemento=request.form.get('complemento'),
+            bairro=request.form.get('bairro'),
+            cidade=request.form.get('cidade'),
+            estado=request.form.get('estado'),
+            pais=request.form.get('pais', 'Brasil'),
+            principal=request.form.get('principal') == 'on'
+        )
+    except ValueError as e:                      # 09/12/2026: CEP sem 8 números, inexistente ou de outra cidade/UF
+        flash('Endereço não gravado. %s' % e, 'danger')
+        return redirect(url_for('clientes.detalhes', id=cliente_id) + '#enderecos')
+
     if endereco_id:
         registrar('escrita.criou_endereco', 'cadastros', tabela='enderecos_clientes',
                   registro_id=endereco_id,
@@ -3414,6 +3457,50 @@ def novo_endereco(cliente_id):
         flash('Erro ao adicionar endereço!', 'danger')
 
     return redirect(url_for('clientes.detalhes', id=cliente_id))
+
+
+@clientes.route('/enderecos/<int:id>/editar', methods=['POST'])
+@login_required
+def editar_endereco(id):
+    """Alterar um endereço da ficha (09/12/2026 — Anderson: "o endereço no cadastro não tem nem botão de edição").
+    A mesma janela do Adicionar, preenchida; o CEP passa pela conferência de município/UF como no novo."""
+    endereco = EnderecoCliente.get_by_id(id)
+    if not endereco:
+        flash('Endereço não encontrado!', 'danger')
+        return redirect(url_for('clientes.index'))
+    cliente_id = endereco['cliente_id']
+    volta = redirect(url_for('clientes.detalhes', id=cliente_id) + '#enderecos')
+    campos = ('tipo', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'estado')
+    try:
+        ok = EnderecoCliente.update(
+            id,
+            request.form.get('tipo') or endereco.get('tipo') or 'COMERCIAL',
+            request.form.get('cep'),
+            request.form.get('logradouro'),
+            request.form.get('numero'),
+            complemento=request.form.get('complemento'),
+            bairro=request.form.get('bairro'),
+            cidade=request.form.get('cidade'),
+            estado=request.form.get('estado'),
+            pais=request.form.get('pais') or endereco.get('pais') or 'Brasil',
+            principal=(request.form.get('principal') == 'on') or bool(endereco.get('principal'))
+        )
+    except ValueError as e:
+        flash('Endereço não alterado. %s' % e, 'danger')
+        return volta
+    if ok is None:
+        flash('Erro ao alterar endereço!', 'danger')
+        return volta
+    depois = EnderecoCliente.get_by_id(id) or {}
+    mudou = [k for k in campos if (endereco.get(k) or '') != (depois.get(k) or '')]
+    if mudou:
+        registrar('escrita.alterou_endereco', 'cadastros', tabela='enderecos_clientes', registro_id=id,
+                  antes={k: endereco.get(k) for k in mudou},
+                  depois={**{k: depois.get(k) for k in mudou}, **rotulo_empresa(cliente_id)})
+        flash('Endereço alterado.', 'success')
+    else:
+        flash('Endereço já estava assim: nada mudou.', 'info')
+    return volta
 
 
 @clientes.route('/enderecos/<int:id>/excluir', methods=['POST'])
@@ -3658,6 +3745,7 @@ def novo_contato(cliente_id):
     contato_id = ContatoCliente.create(cliente_id=cliente_id, ativo=True, **dados)
     if contato_id:
         ContatoCliente.set_meios(contato_id, *extras)
+        _espelhar_contato_pf(cliente_id)
         dados['_extras'] = extras
         registrar('escrita.criou_contato', 'cadastros', tabela='contatos_clientes', registro_id=contato_id,
                   depois=dict(_contato_resumo(dados), cliente_id=cliente_id, de='caixa Nova cobrança (Lançamentos)' if por_fetch else None))
@@ -3669,6 +3757,53 @@ def novo_contato(cliente_id):
             return jsonify({'ok': False, 'erro': 'Erro ao adicionar contato.'}), 500
         flash('Erro ao adicionar contato!', 'danger')
     return redirect(url_for('clientes.detalhes', id=cliente_id) + '#contatos')
+
+
+@clientes.route('/clientes/<int:id>/contato-cnpj/atualizar', methods=['POST'])
+@login_required
+def contato_cnpj_atualizar(id):
+    """Contato da empresa = o que está no CNPJ (09/12/2026, Anderson: "Puxar o que o CNPJ tem no CONTATO DA EMPRESA
+    (CNPJ) e esse campo ficar inalterado"). Busca na Receita (BrasilAPI + ReceitaWS, que é quem traz o e-mail) e grava
+    telefone, telefone 2 e e-mail do cadastro. Devolve JSON {ok, msg, mudou: [rótulos], fonte}."""
+    from utils import cnpj_receita as RF
+    c = Cliente.get_by_id(id)
+    if not c:
+        return jsonify(ok=False, erro='Cadastro não encontrado.'), 404
+    cnpj = re.sub(r'\D', '', c.get('cpf_cnpj') or '')
+    if c.get('tipo_pessoa') == 'PF' or len(cnpj) != 14:
+        return jsonify(ok=False, erro='Só empresa (CNPJ) tem contato na Receita.'), 400
+    try:
+        d, fonte = RF.consultar(cnpj, completar=True)
+    except RF.CnpjNaoEncontrado:
+        return jsonify(ok=False, erro='A Receita não encontrou o CNPJ %s.' % c.get('cpf_cnpj')), 404
+    except Exception as e:
+        logger.warning('[contato-cnpj] Receita não respondeu para %s: %s', cnpj, e)
+        return jsonify(ok=False, erro='As fontes da Receita não responderam agora. Tente de novo em um minuto.'), 503
+    tel1, tel2 = re.sub(r'\D', '', d.get('ddd_telefone_1') or ''), re.sub(r'\D', '', d.get('ddd_telefone_2') or '')
+    if tel2 == tel1:  # a Receita repete o mesmo numero nos dois campos: o segundo nao existe
+        tel2 = ''
+    novo = {'telefone': _fone_fmt(tel1) if _telefone_valido(tel1) else None,
+            'celular': _fone_fmt(tel2) if _telefone_valido(tel2) else None}
+    email = (d.get('email') or '').strip().lower()[:255]
+    # o e-mail só vem pela ReceitaWS: quando ela não respondeu, o e-mail não foi conferido e fica como está
+    if 'receitaws' in fonte:
+        novo['email'] = email if _email_ok(email) else None
+    antes = {k: (c.get(k) or None) for k in novo}
+    mudou = [k for k in novo if (antes[k] or '').strip().lower() != (novo[k] or '').strip().lower()]
+    if mudou:
+        execute_query('UPDATE clientes SET ' + ', '.join('%s = %%s' % k for k in mudou) + ', alterado_em = CURRENT_TIMESTAMP WHERE id = %s',
+                      tuple(novo[k] for k in mudou) + (id,), fetch=False)
+        registrar('escrita.alterou_cliente', 'cadastros', tabela='clientes', registro_id=id,
+                  antes={k: antes[k] for k in mudou}, depois=dict({k: novo[k] for k in mudou}, origem='Receita Federal (contato do CNPJ)', fonte=fonte))
+    rot = {'telefone': 'telefone', 'celular': 'telefone 2', 'email': 'e-mail'}
+    if mudou:
+        msg = 'Atualizado pela Receita: ' + ', '.join(rot[k] for k in mudou) + '.'
+    else:
+        msg = 'Já estava igual ao da Receita.'
+    if 'receitaws' not in fonte:
+        msg += ' O e-mail não pôde ser conferido agora (a fonte que traz o e-mail está no limite): tente de novo em um minuto.'
+    return jsonify(ok=True, msg=msg, mudou=[rot[k] for k in mudou], fonte=fonte,
+                   valores={k: (novo.get(k) if k in novo else antes.get(k)) for k in ('telefone', 'celular', 'email')})
 
 
 @clientes.route('/contatos/<int:id>/editar', methods=['POST'])
@@ -3693,6 +3828,7 @@ def editar_contato(id):
     extras = dados.pop('_extras')
     ContatoCliente.update(id, ativo=bool(contato.get('ativo', True)), **dados)
     ContatoCliente.set_meios(id, *extras)
+    _espelhar_contato_pf(contato['cliente_id'])
     dados['_extras'] = extras
     registrar('escrita.alterou_contato', 'cadastros', tabela='contatos_clientes', registro_id=id,
               antes=antes, depois=dict(_contato_resumo(dados), cliente_id=contato['cliente_id']))
@@ -3795,6 +3931,7 @@ def excluir_contato(id):
     
     sucesso = ContatoCliente.delete(id)
     if sucesso:
+        _espelhar_contato_pf(cliente_id)
         flash('Contato excluído com sucesso!', 'success')
     else:
         flash('Erro ao excluir contato!', 'danger')

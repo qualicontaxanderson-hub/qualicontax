@@ -114,6 +114,8 @@ MAPA = {
     'clientes.adicionar_grupo':        'clientes.edit',
     'clientes.remover_grupo':          'clientes.edit',
     'clientes.novo_endereco':          'clientes.edit',
+    'clientes.editar_endereco':        'clientes.edit',
+    'clientes.contato_cnpj_atualizar': 'clientes.edit',            # contato do CNPJ pela Receita (09/12/2026)            # Alterar endereço (09/12/2026)
     'clientes.excluir_endereco':       'clientes.excluir_itens',
     'clientes.ie_salvar':              'clientes.edit',            # inscrições estaduais (09/11/2026)
     'clientes.ie_isenta':              'clientes.edit',
@@ -652,7 +654,7 @@ class AcessoIndisponivel(Exception):
 RESERVA_VISIVEL_NO_CADASTRO = frozenset({
     'clientes.index', 'clientes.relatorio', 'clientes.detalhes', 'clientes.salvar_campos',
     'clientes.editar', 'clientes.avulsos', 'clientes.converter_avulso', 'clientes.inativar', 'clientes.abertura_cnpj',
-    'clientes.novo_endereco', 'clientes.excluir_endereco', 'clientes.salvar_responsaveis',
+    'clientes.novo_endereco', 'clientes.editar_endereco', 'clientes.excluir_endereco', 'clientes.salvar_responsaveis', 'clientes.contato_cnpj_atualizar',
     'clientes.ie_salvar', 'clientes.ie_isenta', 'clientes.ie_excluir',
     'clientes.responsaveis_convite_novo', 'clientes.novo_contato', 'clientes.editar_contato',
     'clientes.excluir_contato', 'clientes.api_contato_por_celular', 'clientes.api_contato_da_pessoa', 'clientes.api_contato_sugerir',
@@ -766,6 +768,7 @@ _EMPRESA_POR_ENDPOINT = {
     'clientes.editar':               ('id', None),
     'clientes.abertura_cnpj':        ('id', None),
     'clientes.salvar_campos':        ('id', None),
+    'clientes.contato_cnpj_atualizar': ('id', None),
     'clientes.salvar_responsaveis':  ('id', None),
     'clientes.responsaveis_convite_novo': ('id', None),
     'clientes.inativar':             ('id', None),
@@ -775,6 +778,7 @@ _EMPRESA_POR_ENDPOINT = {
     'clientes.certificado_buscar':   ('id', None),
     'clientes.certificado_vincular': ('id', None),
     'clientes.excluir_endereco':     ('id', 'SELECT cliente_id FROM enderecos_clientes WHERE id = %s'),
+    'clientes.editar_endereco':      ('id', 'SELECT cliente_id FROM enderecos_clientes WHERE id = %s'),
     'clientes.ie_salvar':            ('id', None),
     'clientes.ie_isenta':            ('id', None),
     'clientes.ie_excluir':           ('id', None),

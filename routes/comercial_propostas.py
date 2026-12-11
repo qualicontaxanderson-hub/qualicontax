@@ -268,6 +268,13 @@ def proposta_novo():
             emp = PrestContrato.empresa(k)
             flash('%s não pode receber proposta — %s.' % ((emp or {}).get('nome_razao_social') or 'A empresa', motivo), 'warning')
         return redirect(url_for('comercial.propostas'))
+    # 09/12/2026 — Anderson: "faltou e-mail, telefone ou endereço, tem que ir e cadastrar" antes de montar
+    from utils.cobranca_pronta import frase, pendencias
+    for k in [cid] + mais:
+        pend = pendencias(k)
+        if pend:
+            flash(frase(k, pend) + ' Depois é só clicar em Nova proposta de novo.', 'danger')
+            return redirect(url_for('clientes.detalhes', id=k) + pend[0]['ancora'])
     ctx = FC._form_ctx(cid, request.args.get('fin_contrato_id', type=int), mais=mais)
     seg = ''
     if ctx.get('emp') and ctx['emp'].get('ramos'):

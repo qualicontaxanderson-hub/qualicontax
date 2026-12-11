@@ -89,6 +89,19 @@ class EnderecoCliente:
         return execute_query(query, (endereco_id,), fetch=True, fetch_one=True)
     
     @staticmethod
+    def conferir_cep(cep, cidade, estado):
+        """09/12/2026 — Anderson: "não permitir que cadastrem CEP que não condiza com o município e o estado".
+        Todo endereço que entra ou muda passa aqui: CEP com 8 números, existente nos Correios e do mesmo
+        município/UF do endereço (utils.cep.conferir levanta ValueError com a frase para a tela). Devolve
+        (cep no formato 00000-000, cidade, estado) — cidade/UF em branco vêm do próprio CEP."""
+        from utils import cep as CEP
+        dados = CEP.conferir(cep, cidade, estado)
+        if dados:
+            cidade = (cidade or '').strip() or dados.get('localidade') or cidade
+            estado = (estado or '').strip() or dados.get('uf') or estado
+        return CEP.formatar(cep), cidade, estado
+
+    @staticmethod
     def create(cliente_id, tipo, cep, logradouro, numero, complemento=None,
                bairro=None, cidade=None, estado=None, pais='Brasil', principal=False):
         """
@@ -110,10 +123,11 @@ class EnderecoCliente:
         Returns:
             int: ID do endereço criado ou None
         """
+        cep, cidade, estado = EnderecoCliente.conferir_cep(cep, cidade, estado)
         # Se for marcado como principal, desmarca os outros
         if principal:
             EnderecoCliente.set_principal(cliente_id, None)
-        
+
         query = """
             INSERT INTO enderecos_clientes (
                 cliente_id, tipo, cep, logradouro, numero, complemento,
@@ -149,12 +163,13 @@ class EnderecoCliente:
         Returns:
             int: ID do endereço ou None
         """
+        cep, cidade, estado = EnderecoCliente.conferir_cep(cep, cidade, estado)
         # Se for marcado como principal, desmarca os outros
         if principal:
             endereco = EnderecoCliente.get_by_id(endereco_id)
             if endereco:
                 EnderecoCliente.set_principal(endereco['cliente_id'], endereco_id)
-        
+
         query = """
             UPDATE enderecos_clientes
             SET tipo = %s, cep = %s, logradouro = %s, numero = %s,

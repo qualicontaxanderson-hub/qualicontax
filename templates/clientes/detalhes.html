@@ -41,11 +41,13 @@
         {%- elif ok -%}<span class="qb-selo qb-selo-ok">{{ ok }}</span>{%- endif -%}
     {%- endmacro %}
     {# Um valor editável (tela única): rótulo pequeno em cima, valor grande embaixo. Clicou, vira campo ali mesmo. #}
-    {% macro campo(nome, rotulo, valor, exibe='', tipo='text', ops=None, ancora='', chave='', ph='', ajuda='', mono=False) -%}
-        <div{% if ancora %} id="{{ ancora }}"{% endif %} class="qb-kv tu-v{% if pode_rota('clientes.salvar_campos') %} tu-ed{% endif %}{% if chave and chave in falta_cor %} tu-falta tu-falta-{{ 'verm' if falta_cor[chave] == 'verm' else 'amb' }}{% endif %}"
+    {# trava (09/12/2026): o valor é só leitura nesta tela — o texto diz de onde ele vem e onde se mexe #}
+    {% macro campo(nome, rotulo, valor, exibe='', tipo='text', ops=None, ancora='', chave='', ph='', ajuda='', mono=False, trava='') -%}
+        {% set _edita = pode_rota('clientes.salvar_campos') and not trava %}
+        <div{% if ancora %} id="{{ ancora }}"{% endif %} class="qb-kv tu-v{% if _edita %} tu-ed{% endif %}{% if trava %} tu-trava{% endif %}{% if chave and chave in falta_cor %} tu-falta tu-falta-{{ 'verm' if falta_cor[chave] == 'verm' else 'amb' }}{% endif %}"
              data-campo="{{ nome }}" data-tipo="{{ tipo }}" data-rotulo="{{ rotulo }}"
              data-valor="{{ valor if valor is not none else '' }}"{% if ops is not none %} data-ops="{{ ops | tojson | forceescape }}"{% endif %}{% if ph %} data-ph="{{ ph }}"{% endif %}{% if ajuda %} data-ajuda="{{ ajuda }}"{% endif %}
-             {% if pode_rota('clientes.salvar_campos') %}tabindex="0" title="Clique para alterar"{% endif %}>
+             {% if _edita %}tabindex="0" title="Clique para alterar"{% elif trava %}title="{{ trava }}"{% endif %}>
             <small>{{ rotulo }}</small>
             <b class="tu-txt{{ ' mono' if mono }}">{% if exibe %}{{ exibe }}{% elif valor %}{{ valor }}{% else %}<span class="tu-vazio">{{ 'clique para preencher' if chave and chave in falta_cor else '—' }}</span>{% endif %}</b>
         </div>
@@ -94,13 +96,13 @@
             {% if pj %}<a href="#registros"><i class="qb-pt qb-pt-{{ bol(['nire', 'nire_errado', 'im', 'ie', 'ie_conferir']) }}"></i>Registros</a>{% endif %}
             {% if pode_fin %}<a href="#financeiro"><i class="qb-pt qb-pt-{{ bol(['cobranca']) if contrato else ('verm' if 'cobranca' in fcor else 'amb') }}"></i>Financeiro</a>{% endif %}
             <a href="#regime"><i class="qb-pt qb-pt-{{ bol(['regime', 'origem', 'conferir']) }}"></i>{{ 'Regime' if pj else 'Contrato' }}</a>
-            <a href="#contato-empresa"><i class="qb-pt qb-pt-{{ bol(['celular', 'telefone_ruim'] + (['email'] if falta.avulso else [])) }}"></i>Contato</a>
+            {% if pj %}<a href="#contato-empresa"><i class="qb-pt qb-pt-{{ bol(['telefone_ruim'] + (['email'] if falta.avulso else [])) }}"></i>Contato do CNPJ</a>{% endif %}
             <a href="#grupo-ramo"><i class="qb-pt qb-pt-{{ bol(['grupo', 'ramo', 'contador']) }}"></i>Grupo e ramo</a>
             {% if not pj %}<a href="#dados-pessoais"><i class="qb-pt qb-pt-{{ bol(['documento']) }}"></i>Dados pessoais</a>{% endif %}
             {% if pj %}<a href="#socios"><i class="qb-pt qb-pt-{{ bol(['socios']) }}"></i>Sócios</a>{% else %}<a href="#socio-em"><i class="qb-pt qb-pt-cinza"></i>Sócio em</a>{% endif %}
             <a href="#responsaveis"><i class="qb-pt qb-pt-{{ ('cinza' if cliente.avulso else 'amb') if rs_faltam else 'ok' }}"></i>Responsáveis</a>
             <a href="#enderecos"><i class="qb-pt qb-pt-{{ 'ok' if enderecos else 'amb' }}"></i>Endereços</a>
-            <a href="#contatos"><i class="qb-pt qb-pt-{{ bol(['contato_celular', 'contato'] + ([] if falta.avulso else ['email'])) }}"></i>Contatos</a>
+            <a href="#contatos"><i class="qb-pt qb-pt-{{ bol(['contato_celular', 'contato'] + ([] if falta.avulso else ['email']) + ([] if pj else ['celular', 'telefone_ruim'])) }}"></i>Contato comercial</a>
             {% if not bloq_reserva %}<a href="#certificado"><i class="qb-pt qb-pt-{{ bol(['contador']) }}"></i>Certificado</a>{% endif %}
             <a href="#cadastros-adicionais"><i class="qb-pt qb-pt-cinza"></i>Adicionais</a>
             {% if not bloq_reserva %}<a href="#acompanhamento"><i class="qb-pt qb-pt-cinza"></i>Acompanhamento</a>{% endif %}
@@ -414,22 +416,22 @@
                 {{ campo('observacoes', 'Observações', cliente.observacoes, tipo='textarea', ancora='campo-observacoes', chave='conferir') }}
             </section>
 
-            <!-- CONTATO DA EMPRESA -->
-            {% set cel_dig = (cliente.celular or '') | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') %}
+            {% if pj %}
+            <!-- CONTATO DA EMPRESA (CNPJ) — 09/12/2026 (Anderson): "Puxar o que o CNPJ tem no CONTATO DA EMPRESA (CNPJ) e esse
+                 campo ficar inalterado, e ter como alterar somente o CONTATO COMERCIAL". Aqui ninguém digita: o que aparece é o
+                 que está na Receita; o botão busca de novo. Boleto, documento e aviso vão para o CONTATO COMERCIAL (abaixo). -->
+            {% set _trava_cnpj = 'É o que está no CNPJ, na Receita Federal. Não se altera aqui: para quem recebe boleto e documento, use o Contato comercial.' %}
             <section class="qb-b s4" id="contato-empresa" data-copiar-bloco>
-                <div class="qb-bh"><span class="qb-ico i-ciano"><i class="fas fa-phone"></i></span><h3>{% if pj %}Contato da empresa <span class="qb-h3-sub">(CNPJ · só informativo: o que vale são os Contatos)</span>{% else %}Contato da pessoa{% endif %}</h3>{{ selo(['celular', 'telefone_ruim'] + (['email'] if falta.avulso else [])) }}</div>
-                {# 15/11/2026: celular obrigatório só na pessoa física; na empresa vale o do CONTATO #}
-                {{ campo('celular', 'Celular', cliente.celular, ancora='campo-celular', chave='celular', ph='(11) 98888-7777', ajuda=('DDD + número.' if pj else 'Obrigatório: DDD + número.'), mono=True) }}
-                {{ campo('telefone', 'Telefone', cliente.telefone, ancora='campo-telefone', chave='telefone_ruim', ph='(11) 3333-4444', mono=True) }}
-                {{ campo('email', 'E-mail', cliente.email, ancora='campo-email', chave=('email' if falta.avulso else ('contato' if not pj else '')), ph=('nome@empresa.com.br' if pj else 'nome@email.com'), ajuda=('No PJ é o e-mail do CNPJ; boletos e documentos vão para os e-mails dos CONTATOS.' if pj else '')) }}
-                {% if not pj and (cliente.celular or cliente.email) %}{# na empresa os botões ficam nos Contatos (25/11/2026) #}
-                <div class="qb-acoes-c" data-nocopiar>
-                    {% if cel_dig %}<a class="i-verde" href="https://wa.me/55{{ cel_dig }}" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i>WhatsApp</a>
-                    <a class="i-azul" href="tel:+55{{ cel_dig }}"><i class="fas fa-phone"></i>Ligar</a>{% endif %}
-                    {% if cliente.email %}<a class="i-roxo" href="mailto:{{ cliente.email }}"><i class="fas fa-envelope"></i>E-mail</a>{% endif %}
-                </div>
-                {% endif %}
+                <div class="qb-bh"><span class="qb-ico i-ciano"><i class="fas fa-building"></i></span><h3>Contato da empresa <span class="qb-h3-sub">(o que está no CNPJ · não se altera aqui)</span></h3>{{ selo(['telefone_ruim']) }}
+                    {% if pode_rota('clientes.contato_cnpj_atualizar') %}<span class="qb-bh-dir" data-nocopiar><button type="button" class="qb-add qb-add-cinza" id="btnCnpjContato" onclick="cnpjContatoAtualizar(this)" title="Busca na Receita o e-mail e os telefones registrados no CNPJ e grava aqui"><i class="fas fa-rotate"></i> Atualizar pela Receita</button></span>{% endif %}</div>
+                {{ campo('telefone', 'Telefone', cliente.telefone, ancora='campo-telefone', chave='telefone_ruim', mono=True, trava=_trava_cnpj) }}
+                {{ campo('celular', 'Telefone 2', cliente.celular, ancora='campo-celular', mono=True, trava=_trava_cnpj) }}
+                {{ campo('email', 'E-mail', cliente.email, ancora='campo-email', chave=('email' if falta.avulso else ''), trava=_trava_cnpj) }}
+                <p class="qb-nota-azul" data-nocopiar id="cnpjContatoAviso"><i class="fas fa-circle-info"></i> Vem da Receita Federal e fica como está lá. <b>Boleto, documento e aviso vão para o <a href="#contatos">Contato comercial</a></b>, não para este e-mail.</p>
             </section>
+            {% endif %}
+            {# pessoa física (09/12/2026, Anderson: "Só ter o CONTATO COMERCIAL, está sendo inútil o CONTATO DA PESSOA"):
+               o cartão "Contato da pessoa" saiu; celular, telefone e e-mail dela moram no Contato comercial (abaixo). #}
 
             <!-- GRUPO, RAMO E CONTADOR -->
             <section class="qb-b s4" id="grupo-ramo" data-copiar-bloco>
@@ -652,8 +654,13 @@
                                    (endereco.cidade or '') ~ ('/' ~ endereco.estado if endereco.estado else ''), ('CEP ' ~ endereco.cep) if endereco.cep else '']|select|join(' - ') %}
                     <div class="qb-end" data-copiar-bloco="{{ _end }}" data-copiar-titulo="Endereço {{ (endereco.tipo or '')|lower }}{{ ' (principal)' if endereco.principal else '' }}">
                         <div class="qb-end-h" data-copiar-cab><span class="qb-end-tp{{ ' on' if endereco.principal }}">{{ endereco.tipo }}{{ ' · PRINCIPAL' if endereco.principal else '' }}</span>
+                            {% set _pode_alt_end = pode_rota('clientes.editar_endereco') %}
+                            {% if _pode_alt_end %}{# 09/12/2026 — Anderson: "o endereço no cadastro não tem nem botão de edição" #}
+                            <button type="button" class="qb-mini" style="margin-left:auto;" title="Alterar este endereço" onclick="showEditAddressModal(this)"
+                                    data-end='{{ {"id": endereco.id, "tipo": endereco.tipo or "", "cep": endereco.cep or "", "logradouro": endereco.logradouro or "", "numero": endereco.numero or "", "complemento": endereco.complemento or "", "bairro": endereco.bairro or "", "cidade": endereco.cidade or "", "estado": endereco.estado or "", "principal": 1 if endereco.principal else 0}|tojson|forceescape }}'><i class="fas fa-pen"></i></button>
+                            {% endif %}
                             {% if pode_rota('clientes.excluir_endereco') %}
-                            <form action="{{ url_for('clientes.excluir_endereco', id=endereco.id) }}" method="POST" style="display:inline;margin-left:auto;">
+                            <form action="{{ url_for('clientes.excluir_endereco', id=endereco.id) }}" method="POST" style="display:inline;margin-left:{{ '4px' if _pode_alt_end else 'auto' }};">
                                 <button type="submit" class="qb-mini qb-mini-perigo" onclick="return confirm('Deseja excluir este endereço?')" title="Excluir endereço"><i class="fas fa-trash"></i></button>
                             </form>
                             {% endif %}</div>
@@ -668,12 +675,35 @@
 
             <!-- CONTATOS -->
             {% set sem_cel = contatos | rejectattr('celular') | list | length %}
+            {# 09/12/2026 (Anderson): um lugar só. Na empresa é o CONTATO COMERCIAL (o do CNPJ fica travado acima); na pessoa
+               física é o único contato que existe: a própria pessoa (celular, telefone e e-mail dela) e quem mais responder por ela. #}
             <section class="qb-b s8" id="contatos" data-copiar-secao>
-                <div class="qb-bh"><span class="qb-ico i-azul"><i class="fas fa-address-book"></i></span><h3>Contatos <span class="qb-h3-sub">({{ 'Comercial' if pj else 'opcional: a pessoa responde por si' }})</span></h3>
-                    {% if contatos %}<span class="qb-selo {{ 'qb-selo-amb' if sem_cel else 'qb-selo-ok' }}">{{ contatos|length }} · {{ (sem_cel ~ ' sem celular') if sem_cel else 'todos com celular' }}</span>{% else %}{{ selo(['contato', 'email']) }}{% endif %}
+                <div class="qb-bh"><span class="qb-ico i-azul"><i class="fas fa-address-book"></i></span><h3>Contato comercial <span class="qb-h3-sub">({{ 'quem recebe boleto, documento e aviso · é aqui que se altera' if pj else 'a própria pessoa e quem mais responder por ela · boleto, documento e aviso vão para cá' }})</span></h3>
+                    {% if contatos %}<span class="qb-selo {{ 'qb-selo-amb' if sem_cel else 'qb-selo-ok' }}">{{ contatos|length }} · {{ (sem_cel ~ ' sem celular') if sem_cel else 'todos com celular' }}</span>{% else %}{{ selo(['contato', 'email'] + ([] if pj else ['celular', 'telefone_ruim'])) }}{% endif %}
                     <span class="qb-bh-dir">{% if contatos %}<button type="button" class="qb-add qb-add-cinza" data-copiar-secao-btn title="Copia os dados de todos os contatos"><i class="far fa-copy"></i></button>{% endif %}
                         <button type="button" class="qb-add" onclick="showAddContactModal()"><i class="fas fa-plus"></i> Contato</button></span></div>
                 <div class="qb-pessoas">
+                    {% if not pj and not contatos and (cliente.celular or cliente.telefone or cliente.email) %}
+                    {# pessoa física cadastrada antes de 09/12/2026: o celular/e-mail ficou só no cadastro. Mostra como o contato
+                       dela e um clique grava de verdade (a janela já vem preenchida com nome, celular e e-mail). #}
+                    {% set cel_dig = (cliente.celular or '') | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') %}
+                    <div class="qb-pessoa qb-pessoa-rascunho" data-copiar-bloco data-copiar-titulo="Contato: {{ cliente.nome_razao_social }}" title="Clique para gravar como contato comercial" onclick="showAddContactModal()" role="button" tabindex="0">
+                        <span class="qb-av" style="background:{{ rs_cores[(cliente.id or 0) % 8] }}">{{ rs_ini(cliente.nome_razao_social) }}</span>
+                        <div class="qb-pessoa-t">
+                            <b data-copiar="{{ cliente.nome_razao_social }}" data-copiar-rotulo="Nome">{{ cliente.nome_razao_social | nome_proprio }}</b> <span class="qb-tag-resp" style="white-space:nowrap">própria pessoa</span>
+                            <span class="qb-cargo">veio do cadastro antigo · clique para gravar como contato</span>
+                            <div class="qb-linha2">
+                                {% if cliente.email %}<span><i class="fas fa-envelope"></i><span data-copiar data-copiar-rotulo="E-mail">{{ cliente.email }}</span></span>{% endif %}
+                                {% if cliente.celular %}<span><i class="fas fa-mobile-screen"></i><span data-copiar data-copiar-rotulo="Celular">{{ cliente.celular }}</span></span>{% else %}<span class="qb-verm"><i class="fas fa-triangle-exclamation"></i>sem celular</span>{% endif %}
+                                {% if cliente.telefone %}<span><i class="fas fa-phone"></i><span data-copiar data-copiar-rotulo="Telefone">{{ cliente.telefone }}</span></span>{% endif %}
+                            </div>
+                        </div>
+                        <div class="qb-pessoa-acs">
+                            {% if cel_dig %}<a class="qb-mini" href="https://wa.me/55{{ cel_dig }}" target="_blank" rel="noopener" title="WhatsApp" onclick="event.stopPropagation()"><i class="fab fa-whatsapp"></i></a>{% endif %}
+                            <button type="button" class="qb-mini" title="Gravar como contato comercial"><i class="fas fa-pen"></i></button>
+                        </div>
+                    </div>
+                    {% endif %}
                     {% for contato in contatos %}
                     {% set dig = (contato.celular or '') | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') %}
                     <div class="qb-pessoa" data-copiar-bloco data-copiar-titulo="Contato: {{ contato.nome }}" title="Clique para alterar este contato"
@@ -1184,10 +1214,11 @@
 <div id="addAddressModal" class="modal" style="display: none;">
     <div class="modal-content">
         <div class="modal-header">
-            <h3>Adicionar Endereço</h3>
+            <h3 id="addAddressTitle">Adicionar Endereço</h3>
             <button class="modal-close" onclick="closeAddAddressModal()">&times;</button>
         </div>
-        <form action="{{ url_for('clientes.novo_endereco', cliente_id=cliente.id) }}" method="POST">
+        <form id="addAddressForm" action="{{ url_for('clientes.novo_endereco', cliente_id=cliente.id) }}" method="POST"
+              data-url-novo="{{ url_for('clientes.novo_endereco', cliente_id=cliente.id) }}" data-url-editar="{{ url_for('clientes.editar_endereco', id=999999) }}">
             <div class="modal-body">
                 <div class="form-group">
                     <label for="tipo">Tipo de Endereço *</label>
@@ -1244,7 +1275,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeAddAddressModal()">Cancelar</button>
-                <button type="submit" class="btn btn-primary">Adicionar</button>
+                <button type="submit" class="btn btn-primary" id="addAddressSubmit">Adicionar</button>
             </div>
         </form>
     </div>
@@ -1432,6 +1463,14 @@
 
 <!-- Modal para Adicionar Sócio -->
 <style>
+/* 09/12/2026: valor que vem do CNPJ (Receita) — só leitura, sem o pontilhado de "clique para alterar" */
+.tu-v.tu-trava b.tu-txt { border-bottom: 0 !important; cursor: default; }
+.tu-v.tu-trava { cursor: default; }
+.tu-v.tu-trava small::after { content: ' · Receita'; color: #0e7490; font-weight: 700; font-size: 10px; letter-spacing: .02em; }
+.tu-editando .tu-v.tu-trava { opacity: .75; }
+/* pessoa física com celular/e-mail só no cadastro antigo: cartão tracejado, um clique grava como contato */
+.qb-pessoa.qb-pessoa-rascunho { border: 1.5px dashed #94a3b8; background: #f8fafc; cursor: pointer; }
+.qb-pessoa.qb-pessoa-rascunho:hover { border-color: #16a34a; background: #f0fdf4; }
 /* Buscador de PF do modal de sócio */
 .socio-res-item { display: block; width: 100%; text-align: left; padding: 8px 10px;
   border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; cursor: pointer;
@@ -1577,6 +1616,22 @@
     if (!tu) return;
     var raiz = document.querySelector('.qb');
     var URL_SALVAR = {{ url_for('clientes.salvar_campos', id=cliente.id) | tojson }};
+    // 09/12/2026: "Atualizar pela Receita" — o contato do CNPJ (telefones e e-mail) é buscado de novo e gravado; a página recarrega.
+    window.cnpjContatoAtualizar = function (btn) {
+        var aviso = document.getElementById('cnpjContatoAviso');
+        btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Buscando na Receita…';
+        fetch({{ url_for('clientes.contato_cnpj_atualizar', id=cliente.id) | tojson }}, { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'Content-Type': 'application/json' }, body: '{}' })
+            .then(function (r) { return r.json().then(function (j) { j._st = r.status; return j; }); })
+            .then(function (j) {
+                if (!j.ok) throw new Error(j.erro || 'A Receita não respondeu.');
+                if (aviso) { aviso.innerHTML = '<i class="fas fa-check"></i> ' + (j.msg || 'Atualizado pela Receita.'); aviso.style.color = '#166534'; }
+                setTimeout(function () { location.href = location.pathname + '#contato-empresa'; location.reload(); }, j.mudou && j.mudou.length ? 1200 : 1800);
+            })
+            .catch(function (e) {
+                if (aviso) { aviso.innerHTML = '<i class="fas fa-triangle-exclamation"></i> ' + e.message; aviso.style.color = '#b91c1c'; }
+                btn.disabled = false; btn.innerHTML = '<i class="fas fa-rotate"></i> Atualizar pela Receita';
+            });
+    };
     var pend = {};                       // campo -> valor novo (só o que mudou)
     var btn = document.getElementById('tuSalvar'), nEl = document.getElementById('tuN');
     var avisoEl = document.getElementById('tuAviso'), avisoT = null;
@@ -2552,7 +2607,30 @@ document.querySelectorAll('.tabs-link').forEach(link => {
 
 
 // Modal functions
+function _addressModalPrep(titulo, botao, action) {
+    var f = document.getElementById('addAddressForm');
+    f.reset();
+    f.action = action;
+    document.getElementById('addAddressTitle').textContent = titulo;
+    document.getElementById('addAddressSubmit').textContent = botao;
+    return f;
+}
 function showAddAddressModal() {
+    var f = document.getElementById('addAddressForm');
+    _addressModalPrep('Adicionar Endereço', 'Adicionar', f.getAttribute('data-url-novo'));
+    document.getElementById('addAddressModal').style.display = 'block';
+}
+// 09/12/2026 — Anderson: "o endereço no cadastro não tem nem botão de edição". A mesma janela, preenchida com o
+// endereço do cartão; o CEP entra por último para a busca dos Correios travar rua, bairro, cidade e UF como no novo.
+function showEditAddressModal(btn) {
+    var d = JSON.parse(btn.getAttribute('data-end') || '{}');
+    var f = _addressModalPrep('Alterar endereço', 'Salvar', f_url(d.id));
+    function f_url(id) { return document.getElementById('addAddressForm').getAttribute('data-url-editar').replace('999999', String(id)); }
+    function por(nome, v) { var el = f.querySelector('[name="' + nome + '"]'); if (el) el.value = v || ''; }
+    por('tipo', d.tipo || 'COMERCIAL'); por('numero', d.numero); por('complemento', d.complemento); por('bairro', d.bairro);
+    por('cidade', d.cidade); por('estado', d.estado); por('logradouro', d.logradouro);
+    var pr = f.querySelector('[name="principal"]'); if (pr) pr.checked = !!d.principal;
+    por('cep', d.cep);
     document.getElementById('addAddressModal').style.display = 'block';
 }
 

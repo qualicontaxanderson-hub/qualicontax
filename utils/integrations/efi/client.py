@@ -336,6 +336,11 @@ def _pagador(p, com_email=False):
     if len(fone) in (10, 11):
         c['phone_number'] = fone
     e = p.get('endereco') or {}
+    # 09/12/2026: a Efí recusa o boleto INTEIRO quando o CEP não tem 8 números ("A string não corresponde ao modelo
+    # ^[0-9]{8}$", FLAVIO RODRIGUES DA MATA com CEP de 7). O endereço é opcional para ela: com CEP torto, vai sem.
+    if e.get('cep') and len(_dig(e['cep'])) != 8:
+        logger.warning('[efi] endereço do pagador fora do boleto: CEP com %d números', len(_dig(e['cep'])))
+        e = {}
     if e.get('cep') and e.get('logradouro') and e.get('cidade') and e.get('uf'):
         c['address'] = {'street': nome_proprio(e['logradouro'])[:255], 'number': (e.get('numero') or 'S/N')[:30],
                         'neighborhood': nome_proprio(e.get('bairro') or '')[:80], 'zipcode': _dig(e['cep']),

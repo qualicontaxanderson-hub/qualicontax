@@ -217,6 +217,10 @@ class Orcamento:
             pagador = None
         if entrada and modo == 'POR_EMPRESA':
             raise ValueError('Entrada + a combinar não combina com um boleto por empresa: escolha "um boleto para tudo".')
+        # 09/12/2026 — Anderson: "sempre que tiver algo que não está preenchido o sistema tem que acusar: faltou e-mail,
+        # telefone ou endereço, tem que ir e cadastrar". Quem vai pagar precisa do cadastro inteiro ANTES de o orçamento nascer.
+        from utils.cobranca_pronta import exigir
+        exigir([pagador or cid] + (mais if modo == 'POR_EMPRESA' else []), 'Depois é só montar o orçamento de novo.')
         return {'cliente_id': cid, 'cobranca_modo': modo, 'pagador_cliente_id': pagador, 'titulo': ' '.join((f.get('titulo') or '').split())[:160] or None, 'como': como, 'parcelas': parcelas,
                 'entrada_valor': ev, 'entrada_vencimento': evenc,
                 'comissao_tipo': ct, 'comissao_valor': cv, 'validade': validade, 'empresas_mais': mais, 'empresa_nova_nome': nova,
