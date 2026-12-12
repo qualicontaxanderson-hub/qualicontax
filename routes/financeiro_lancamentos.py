@@ -301,6 +301,13 @@ def lancamentos():
         FinLancamento.indicacoes_pendentes()
     except Exception:
         logger.exception('[lancamentos] indicações pendentes')
+    # 12/12/2026: carteira — toda mensalidade das empresas da pessoa vira cartão, mesmo que o lote tenha pulado (Anderson:
+    # "quem for comissionado igual o Guilherme veja tudo o que está acontecendo com as empresas dele")
+    try:
+        from models.fin_lancamento import FinCarteira
+        FinCarteira.pendentes()
+    except Exception:
+        logger.exception('[lancamentos] carteira pendente')
     FinLancamento.liberar_comissoes_pagas()
     # pedido de comissão pago: o extrato que puxou a saída quita sozinho e (19/11/2026) a saída vai para o DRE
     from utils import usuario_dre

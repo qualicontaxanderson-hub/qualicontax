@@ -557,10 +557,16 @@ class FinLancamento:
         """Grava as comissões de HONORARIOS e INDICACAO da empresa nesta competência, uma linha por acordo
         vigente (idempotente por acordo × competência). A comissão fica AGUARDANDO até o título ser pago."""
         criados = []
+        # 12/12/2026 — a carteira (HONORARIOS) conta pelo mês do VENCIMENTO, como FinCarteira.mes e o "a partir de" da tela:
+        # a mensalidade 11/2026 que vence em 10/12 é da carteira "a partir de 12/2026" (Anderson, Posto Castelândia: "Atrasado
+        # era para aparecer esse"). A indicação segue pela competência (mês de início do contrato).
+        t = execute_query('SELECT vencimento FROM fin_titulos WHERE id = %s', (titulo_id,), fetch=True, fetch_one=True) if titulo_id else None
+        ref = (t['vencimento'] if t and t.get('vencimento') else competencia).replace(day=1)
         acordos = execute_query(
             """SELECT * FROM fin_comissao_acordos WHERE cliente_id = %s AND ativo = 1 AND base IN ('HONORARIOS', 'INDICACAO')
-                  AND vigencia_inicio <= %s AND (vigencia_fim IS NULL OR vigencia_fim >= %s)""",
-            (cliente_id, competencia, competencia), fetch=True) or []
+                  AND ((base = 'HONORARIOS' AND vigencia_inicio < %s) OR (base = 'INDICACAO' AND vigencia_inicio <= %s))
+                  AND (vigencia_fim IS NULL OR vigencia_fim >= %s)""",
+            (cliente_id, mes_seguinte(ref), competencia, competencia), fetch=True) or []
         for a in acordos:
             lid = FinLancamento.gravar_comissao_acordo(a, empresa_id, cliente_id, competencia, titulo_id, valor_honorarios,
                                                        lote_id=lote_id, nfse_id=nfse_id, boleto_id=boleto_id)
@@ -574,8 +580,15 @@ class FinLancamento:
         mensalidade desta competência. Idempotente: acordo × competência grava uma vez; a indicação para quando completa as
         parcelas (11/12/2026 — Anderson: "a opção da Comissão integral ou parcelado, aí já ficaria integrado com a mensalidade
         e ia aparecer igual as outras comissões"). Devolve o id do lançamento novo ou None."""
-        ja = execute_query('SELECT id FROM fin_lancamentos WHERE comissao_acordo_id = %s AND competencia = %s',
-                           (a['id'], competencia), fetch=True)
+        if a['base'] == 'HONORARIOS' and titulo_id:
+            # 12/12/2026: na carteira o "já existe" é pelo TÍTULO. Pelo mês dava furo: a comissão da mensalidade de outubro
+            # (gravada em 18/11 com o mês do vencimento, 11/2026) fazia o lote pular a mensalidade de competência 11/2026
+            # (RLM, Clira, Boa Vista... ficaram sem cartão). Duas cobranças de honorário no mesmo título não existem.
+            ja = execute_query('SELECT id FROM fin_lancamentos WHERE comissao_acordo_id = %s AND titulo_id = %s',
+                               (a['id'], titulo_id), fetch=True)
+        else:
+            ja = execute_query('SELECT id FROM fin_lancamentos WHERE comissao_acordo_id = %s AND competencia = %s',
+                               (a['id'], competencia), fetch=True)
         if ja:
             return None
         parcelas = int(a.get('parcelas') or 1)
@@ -597,6 +610,10 @@ class FinLancamento:
             valor_honorarios = a['valor']
         if a['base'] == 'HONORARIOS':
             desc = 'Comissão sobre honorários · ' + competencia.strftime('%m/%Y')
+            # 12/12/2026: o vencimento no nome distingue a mensalidade de outubro (que vence em novembro) da de novembro
+            tv = execute_query('SELECT vencimento FROM fin_titulos WHERE id = %s', (titulo_id,), fetch=True, fetch_one=True) if titulo_id else None
+            if tv and tv.get('vencimento'):
+                desc += ' · vence ' + tv['vencimento'].strftime('%d/%m')
         elif parcelas > 1:
             desc = 'Comissão da primeira mensalidade · parcela %d/%d · %s' % (feitas + 1, parcelas, competencia.strftime('%m/%Y'))
         else:
@@ -761,7 +778,10 @@ class FinCarteira:
                            -- boleto pago que entrou pelo extrato sem cliente: "Recebimento de cobrança: <nº> de <RAZÃO SOCIAL>"
                            OR (t.cliente_id IS NULL AND t.descricao LIKE CONCAT('Recebimento de cobrança: %% de ', %s)))
                       AND (cat.nome LIKE 'Honor%%' OR t.descricao LIKE 'Honor%%')
-                      AND t.descricao NOT LIKE 'Honorários e serviços —%%'
+                      -- 12/12/2026: o título que o PRÓPRIO LOTE tira também se chama "Honorários e serviços — ..." (como no painel
+                      -- de Honorários desde 27/11); sem a exceção a mensalidade sumia da carteira. O avulso de Nova cobrança segue fora.
+                      AND (t.descricao NOT LIKE 'Honorários e serviços —%%'
+                           OR t.id IN (SELECT li.titulo_id FROM fin_lote_itens li WHERE li.titulo_id IS NOT NULL AND li.tipo = 'MENSAL'))
                     ORDER BY t.vencimento, t.id""",
                 (a['id'], a['id'], ini, fim, a['cliente_id'], doc, doc, a['nome_razao_social'] or '-'), fetch=True) or []
             if a['vigencia_inicio'] and a['vigencia_inicio'] >= ini and a['vigencia_inicio'] < fim:
@@ -783,6 +803,64 @@ class FinCarteira:
                 linhas.append({'acordo': a, 'titulo': t, 'mensal': _d(t['valor']), 'pago': pago, 'comissao': com,
                                'situacao': sit, 'lanc_st': t['lanc_st'], 'novo': novo})
         return linhas
+
+    # Antes disso as comissões da carteira foram pagas por fora do sistema (18/11/2026: outubro gravado como PAGA à mão);
+    # a rede de segurança não volta mais que isso para não ressuscitar comissão já acertada.
+    DESDE = date(2026, 11, 1)
+
+    @staticmethod
+    def pendentes(usuario_id=None, empresa_id=2, seco=False):
+        """Rede de segurança da CARTEIRA (12/12/2026 — Anderson: "quem for comissionado igual o Guilherme veja tudo o que está
+        acontecendo com as empresas dele, para ele receber e também cobrar quem for devedor"). A tela da pessoa é feita de
+        cartões de lançamento e o cartão da mensalidade nascia só no lote; quando o lote pulava a empresa (vigência comparada
+        com a competência, "já existe" pelo mês), ela sumia da tela inteira (Castelândia, RLM, Clira...). Aqui: para cada
+        acordo de carteira ativo, toda mensalidade de honorário da empresa com vencimento no mês da vigência em diante (e
+        de DESDE em diante) que ainda não tem a comissão do acordo ganha o lançamento, pelo valor só dos honorários (sem 13º
+        e sem serviço). Idempotente por acordo × título. ``seco`` só lista o que criaria. Devolve [(acordo, título, valor)]."""
+        import json
+        cond, params = ["a.base = 'HONORARIOS'", "a.ativo = 1"], []
+        if usuario_id:
+            cond.append('a.usuario_id = %s'); params.append(usuario_id)
+        acordos = execute_query(
+            f"""SELECT a.*, c.cpf_cnpj FROM fin_comissao_acordos a JOIN clientes c ON c.id = a.cliente_id
+                 WHERE {' AND '.join(cond)}""", tuple(params), fetch=True) or []
+        feitos = []
+        for a in acordos:
+            desde = max(FinCarteira.DESDE, (a['vigencia_inicio'] or FinCarteira.DESDE).replace(day=1))
+            doc = ''.join(ch for ch in (a['cpf_cnpj'] or '') if ch.isdigit())
+            tits = execute_query(
+                """SELECT t.id, t.competencia, t.vencimento, t.valor, t.status,
+                          (SELECT li.itens FROM fin_lote_itens li WHERE li.titulo_id = t.id AND li.tipo = 'MENSAL' ORDER BY li.id DESC LIMIT 1) AS lote_itens
+                     FROM fin_titulos t LEFT JOIN fin_categorias cat ON cat.id = t.categoria_id
+                    WHERE t.tipo = 'R' AND t.status <> 'cancelado' AND t.vencimento >= %s
+                      AND (t.cliente_id = %s OR (%s <> '' AND REPLACE(REPLACE(REPLACE(t.contraparte_doc, '.', ''), '/', ''), '-', '') = %s))
+                      AND (cat.nome LIKE 'Honor%%' OR t.descricao LIKE 'Honor%%')
+                      AND (t.descricao NOT LIKE 'Honorários e serviços —%%'
+                           OR t.id IN (SELECT li.titulo_id FROM fin_lote_itens li WHERE li.titulo_id IS NOT NULL AND li.tipo = 'MENSAL'))
+                      AND (%s IS NULL OR t.vencimento <= %s)
+                      AND NOT EXISTS (SELECT 1 FROM fin_lancamentos l WHERE l.comissao_acordo_id = %s AND l.titulo_id = t.id)
+                    ORDER BY t.vencimento, t.id""",
+                (desde, a['cliente_id'], doc, doc, a.get('vigencia_fim'), a.get('vigencia_fim'), a['id']), fetch=True) or []
+            for t in tits:
+                honor = _d(t['valor'])
+                if t.get('lote_itens'):
+                    try:
+                        its = json.loads(t['lote_itens'])
+                        soma = sum(_d(i.get('valor')) for i in its if i.get('origem') == 'honorarios')
+                        if soma > 0:
+                            honor = soma
+                    except (ValueError, TypeError):
+                        pass
+                comp = t['competencia'] or t['vencimento'].replace(day=1)
+                if seco:
+                    feitos.append({'acordo_id': a['id'], 'usuario_id': a['usuario_id'], 'cliente_id': a['cliente_id'], 'titulo_id': t['id'],
+                                   'competencia': comp, 'vencimento': t['vencimento'], 'status': t['status'], 'honorarios': honor,
+                                   'comissao': FinComissaoAcordo.calcular(a, honor)})
+                    continue
+                lid = FinLancamento.gravar_comissao_acordo(a, empresa_id, a['cliente_id'], comp, t['id'], honor)
+                if lid:
+                    feitos.append(lid)
+        return feitos
 
     @staticmethod
     def liberar_um(usuario_id, acordo_id, titulo_id):
