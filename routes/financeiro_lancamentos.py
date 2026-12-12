@@ -319,7 +319,8 @@ def lancamentos():
     por_itens = FinLancamento.itens_de([l['id'] for l in todos if int(l.get('n_itens') or 0) > 1])
     for l in todos:
         l['itens'] = por_itens.get(l['id']) or []
-        l['its'] = [[i['descricao'] or i['servico_nome'], float(i['valor'] or 0), 1 if i['emite_nota'] else 0] for i in l['itens']]   # para a caixa de aprovar
+        l['its'] = [[i['descricao'] or i['servico_nome'], float(i['valor'] or 0), 1 if i['emite_nota'] else 0, i.get('id'), 0 if i.get('na_nota') == 0 else 1]
+                    for i in l['itens']]   # para a caixa de aprovar: nome, valor, cadastro sugere nota?, id da linha, na nota?
     for l in grupos['apr']:      # quanto a comissão dá se aprovar como foi pedida (e se o serviço é travado)
         l['com_prev'] = float(FinLancamento.comissao_calculada(l)[1])
         l['com_trava'] = False if l.get('origem') == 'COMISSAO' else FinLancamento.travado(l)     # padrão zero (só aviso desde 11/12/2026); só a comissão: quem aprova decide
@@ -1147,7 +1148,7 @@ def _itens_do_lancamento(l, dona=''):
         if its and sum((Decimal(str(i['valor'])) for i in its), Decimal('0')) == Decimal(str(l['valor_total'])):
             nota_ok = _sai_na_nota(l)
             return [{'servico_id': i['servico_id'], 'nome': (i['descricao'] or i['servico_nome']) + dona, 'valor': Decimal(str(i['valor'])),
-                     'emite_nota': nota_ok, 'origem': 'honorarios'} for i in its]
+                     'emite_nota': nota_ok and i.get('na_nota') != 0, 'origem': 'honorarios'} for i in its]    # na_nota 0 = quem aprovou tirou da nota
     return [{'servico_id': l['servico_id'], 'nome': (l['descricao'] or l['servico_nome']) + dona, 'valor': Decimal(str(l['valor_total'])),
              'emite_nota': _sai_na_nota(l), 'origem': 'honorarios'}]
 
@@ -1454,6 +1455,8 @@ def lancamento_aprovar(lid):
                 comp = FinLoteMensal.competencia_aberta(EMP, _data(request.form.get('competencia')) or l['competencia'], l['cliente_id'])
             else:
                 destino, com_nota = 'AVULSO', 1 if como == 'BOLETO_NOTA' else 0      # 11/12/2026: quem aprova decide a nota; a marca do catálogo é só sugestão
+                if com_nota and int(l.get('n_itens') or 0) > 1 and len(request.form.getlist('item_fora')) >= int(l['n_itens']):
+                    com_nota = 0                                                     # tirou todas as linhas da nota = só boleto
                 venc = _data(request.form.get('vencimento')) or l['vencimento']
                 if not venc or venc < _hoje_br():
                     raise ValueError
@@ -1476,6 +1479,10 @@ def lancamento_aprovar(lid):
             registrar('escrita.alterou_cobranca_lancamento', 'financeiro', tabela='fin_lancamentos', registro_id=lid, antes=antes,
                       depois={'empresa': l['nome_razao_social'], 'servico': l['servico_nome'], 'como': _como(l),
                               'vencimento': str(l['vencimento'] or '')})
+    fora = 0
+    if int(l.get('n_itens') or 0) > 1 and l['destino'] == 'AVULSO':
+        # 11/12/2026: quem aprova escolhe linha a linha o que entra na nota (o pedido "Boleto + nota" leva todas por padrão)
+        fora = FinLancamento.marcar_fora_da_nota(lid, request.form.getlist('item_fora') if _sai_na_nota(l) else [])
     n = _parcelas_do_form(request.form)
     try:
         datas = _datas_parcelas(request.form, n, (request.form.get('como') or ('MENSAL' if l['destino'] == 'MENSAL' else '')) == 'MENSAL')
@@ -1488,7 +1495,7 @@ def lancamento_aprovar(lid):
     registrar('escrita.aprovou_lancamento', 'financeiro', tabela='fin_lancamentos', registro_id=lid,
               depois={'empresa': l['nome_razao_social'], 'servico': l['servico_nome'], 'valor': str(l['valor_total']),
                       'destino': l['destino'], 'comissao': str(com), 'lancado_por': l['lancado_por_nome'],
-                      'parcelas': len(parcelas)})
+                      'parcelas': len(parcelas), 'linhas_fora_da_nota': fora or None})
     _orcamento_apos(l, 'aprovado', ok=ok if l['destino'] == 'AVULSO' else None)
     if l.get('origem') == 'COMISSAO':
         flash(('Aprovado: comissão de R$ %s liberada para %s pedir (o cliente já pagou fora do sistema).' % (com, l['lancado_por_nome'])) if com > 0

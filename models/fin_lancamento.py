@@ -445,7 +445,7 @@ class FinLancamento:
     # fin_lancamento_itens. Pedido de um serviço só não tem linha nenhuma.
     @staticmethod
     def itens(lid):
-        return execute_query("""SELECT i.id, i.servico_id, i.descricao, i.valor, i.ordem, s.nome AS servico_nome,
+        return execute_query("""SELECT i.id, i.servico_id, i.descricao, i.valor, i.ordem, i.na_nota, s.nome AS servico_nome,
                                        COALESCE(s.emite_nota, 1) AS emite_nota, s.comissao_tipo AS servico_comissao_tipo
                                   FROM fin_lancamento_itens i JOIN nfse_servicos s ON s.id = i.servico_id
                                  WHERE i.lancamento_id = %s ORDER BY i.ordem, i.id""", (lid,), fetch=True) or []
@@ -456,7 +456,7 @@ class FinLancamento:
         ids = [int(i) for i in ids if i]
         if not ids:
             return {}
-        rows = execute_query("""SELECT i.lancamento_id, i.servico_id, i.descricao, i.valor, s.nome AS servico_nome, COALESCE(s.emite_nota, 1) AS emite_nota
+        rows = execute_query("""SELECT i.id, i.lancamento_id, i.servico_id, i.descricao, i.valor, i.na_nota, s.nome AS servico_nome, COALESCE(s.emite_nota, 1) AS emite_nota
                                   FROM fin_lancamento_itens i JOIN nfse_servicos s ON s.id = i.servico_id
                                  WHERE i.lancamento_id IN (%s) ORDER BY i.lancamento_id, i.ordem, i.id""" % ','.join(['%s'] * len(ids)),
                              tuple(ids), fetch=True) or []
@@ -464,6 +464,18 @@ class FinLancamento:
         for r in rows:
             por.setdefault(r['lancamento_id'], []).append(r)
         return por
+
+    @staticmethod
+    def marcar_fora_da_nota(lid, fora_ids):
+        """11/12/2026 — Anderson: "se pediu nota e boleto tem que respeitar e emitir... escolher se será mesmo emitido pra
+        todos ou algum não será". Quem aprova decide linha a linha: as linhas em fora_ids ficam só no boleto (na_nota = 0),
+        as demais entram na nota (1). Devolve quantas ficaram fora."""
+        ids = [int(i) for i in (fora_ids or []) if str(i).isdigit()]
+        execute_query('UPDATE fin_lancamento_itens SET na_nota = 1 WHERE lancamento_id = %s', (lid,), fetch=False)
+        if ids:
+            execute_query('UPDATE fin_lancamento_itens SET na_nota = 0 WHERE lancamento_id = %s AND id IN (%s)' % ('%s', ','.join(['%s'] * len(ids))),
+                          tuple([lid] + ids), fetch=False)
+        return (execute_query('SELECT COUNT(*) n FROM fin_lancamento_itens WHERE lancamento_id = %s AND na_nota = 0', (lid,), fetch=True, fetch_one=True) or {}).get('n', 0)
 
     @staticmethod
     def gravar_itens(lid, itens):

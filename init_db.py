@@ -1838,6 +1838,13 @@ def _apply_migrations():
         criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_lanc (lancamento_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""")
+    # 11/12/2026: na_nota = decisão de quem aprova, linha a linha (NULL segue o pedido; 0 = fica fora da nota, só no boleto)
+    try:
+        if (execute_query("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                          "AND TABLE_NAME = 'fin_lancamento_itens' AND COLUMN_NAME = 'na_nota'", fetch=True, fetch_one=True) or {}).get('cnt', 0) == 0:
+            execute_query("ALTER TABLE fin_lancamento_itens ADD COLUMN na_nota TINYINT(1) NULL", fetch=False)
+    except Exception:
+        pass
 
     # 25/11/2026: ABERTURA DE EMPRESA — a empresa nova nasce como avulso ligado ao CPF de quem pediu (orçamento PF +
     # "Abertura de empresa"); cpf_cnpj leva a chave provisória ABERT-<pf>-<n> até "Saiu o CNPJ" (abertura_concluida_em).

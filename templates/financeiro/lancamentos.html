@@ -210,6 +210,12 @@
 .ns-res div { display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:5px 0; border-bottom:1px solid #f1f5f4; }
 .ns-res div span { color:#64748b; } .ns-res div b { color:#0f172a; text-align:right; }
 .ns-res .big { border:0; padding-top:10px; } .ns-res .big b { font-size:20px; color:#15803d; }
+/* 11/12/2026: na aprovação, cada linha do pedido pode ficar na nota ou só no boleto */
+.ap-nt { display:inline-flex; align-items:center; gap:4px; border:1px solid #bbf7d0; background:#f0fdf4; color:#15803d; border-radius:999px; padding:2px 9px; font:700 11px/1.4 inherit; cursor:pointer; margin-left:6px; white-space:nowrap; vertical-align:middle; }
+.ap-nt.off { border-color:#fcd34d; background:#fffbeb; color:#b45309; }
+.ap-nt-dica { display:block; font-size:11px; font-weight:400; color:#94a3b8; }
+.ns-res div.ap-tot b { color:#b45309; font-weight:600; }
+.ap-nt[hidden], .ns-res div[hidden] { display:none !important; }
 .ns-aviso { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:11px; padding:9px 12px; font-size:12.5px; display:flex; gap:8px; line-height:1.4; }
 .ns-aviso.red { background:#fef2f2; border-color:#fecaca; color:#991b1b; } .ns-op.sem { opacity:.6; border-style:dashed; } .ns-op.sem small { color:#b91c1c; }
 /* 11/12/2026: "Só a comissão" — o cliente já pagou fora do sistema; nada é cobrado */
@@ -333,7 +339,7 @@
   <div class="tx-c-top"><span class="tx-c-num">{{ l.numero_cliente or '—' }}</span><span class="tx-c-nome" title="{{ l.nome_razao_social }}">{{ l.nome_razao_social }}</span>{% if l.em_abertura %}<span class="tx-c-st" style="background:#fef3c7;border-color:#fde68a;color:#92400e;" title="A empresa está em abertura: sem CNPJ, a cobrança sai no CPF de quem pediu (Quem paga) ou espera o CNPJ"><i class="fas fa-rocket"></i> em abertura</span>{% endif %}</div>
   <div class="tx-c-meio"><div><div class="tx-c-val">{% if l.origem == 'DESCONTO' %}− {% endif %}{{ l.valor_total | float | format_currency }}{% if l.origem == 'COMISSAO' %} <small style="font-size:11px; font-weight:700; color:#92400e">comissão</small>{% endif %}</div>
     <div class="tx-c-desc">{{ l.descricao or l.servico_nome }}</div>
-    {% if l.itens %}<div class="lm-itens">{% for i in l.itens %}<span>{{ i.descricao or i.servico_nome }} <b>{{ i.valor | float | format_currency }}</b></span>{% endfor %}</div>{% endif %}</div>
+    {% if l.itens %}<div class="lm-itens">{% for i in l.itens %}<span>{{ i.descricao or i.servico_nome }} <b>{{ i.valor | float | format_currency }}</b>{% if i.na_nota == 0 %} <small style="color:#b45309">só no boleto</small>{% endif %}</span>{% endfor %}</div>{% endif %}</div>
     <span class="tx-c-st">{% if fase == 'apr' %}<i class="fas fa-hourglass-half"></i> {{ 'pedido ' ~ l.lancado_em.strftime('%d/%m') if l.lancado_em else 'aguardando' }}
       {% elif fase == 'pag' and l.origem == 'COMISSAO' %}<i class="fas fa-circle-check"></i> pago fora do sistema
       {% elif fase == 'pag' %}<i class="fas fa-circle-check"></i> pago
@@ -902,7 +908,9 @@
     $('apPedida').textContent = 'pediu: ' + ({ PADRAO: 'o padrão do acordo', PCT: l.pv + '%', FIXO: brl(l.pv) + ' fixo', SEM: 'sem comissão' }[l.pt] || l.pt);
     $('apRes').innerHTML = '<div class="ns-h"><i class="fas fa-eye"></i> O que vai sair</div><div><span>Cliente</span><b>' + esc((l.num ? l.num + ' · ' : '') + l.cli) + '</b></div>'
       + '<div><span>' + (l.its && l.its.length ? 'Texto' : 'Serviço') + '</span><b>' + esc(l.serv) + '</b></div>'
-      + (l.its && l.its.length ? l.its.map(function (i) { return '<div><span>serviço</span><b>' + esc(i[0]) + ' · ' + brl(i[1]) + (i[2] ? '' : ' <small style="color:#b45309">(fora da nota)</small>') + '</b></div>'; }).join('') : '')
+      + (l.its && l.its.length ? l.its.map(function (i) { return '<div class="ap-it"><span>serviço</span><b>' + esc(i[0]) + ' · ' + brl(i[1])
+            + (i[3] ? '<button type="button" class="ap-nt' + (i[4] ? '' : ' off') + '" data-v="' + i[1] + '" onclick="apNota(this)"><i class="fas ' + (i[4] ? 'fa-file-invoice' : 'fa-barcode') + '"></i> ' + (i[4] ? 'na nota' : 'só no boleto') + '</button><input type="hidden" name="item_fora" value="' + i[3] + '"' + (i[4] ? ' disabled' : '') + '>' : '')
+            + (i[2] ? '' : '<small class="ap-nt-dica">o cadastro sugere fora da nota</small>') + '</b></div>'; }).join('') + '<div class="ap-tot" id="apNotaTot" hidden><span>Nota e boleto</span><b></b></div>' : '')
       + (l.obs ? '<div><span>Observação</span><b>' + esc(l.obs) + '</b></div>' : '')
       + (l.orc ? '<div><span>Orçamento</span><b><a href="/comercial/orcamentos?abrir=' + l.orc + '" target="_blank" style="color:#15803d">' + esc(l.orcn || ('ORC-' + String(l.orc).padStart(6, '0'))) + ' · ver o histórico</a></b></div>' : '')
       + '<div class="big"><span>Valor</span><b>' + brl(l.valor) + '</b></div>';
@@ -986,9 +994,25 @@
     var p1 = box.querySelector('input, select');
     if (p1 && principal) { principal.value = p1.value; p1.addEventListener('change', function () { principal.value = p1.value; }); }
   }
+  window.apNota = function (b) {        // 11/12/2026: quem aprova tira ou põe a linha na nota; o boleto leva todas
+    var on = b.classList.toggle('off') === false;
+    b.innerHTML = '<i class="fas ' + (on ? 'fa-file-invoice' : 'fa-barcode') + '"></i> ' + (on ? 'na nota' : 'só no boleto');
+    b.nextElementSibling.disabled = on;
+    apNotaTot();
+  };
+  function apNotaTot() {
+    var t = $('apNotaTot'); if (!t) return;
+    var bs = [].slice.call(document.querySelectorAll('#apRes .ap-nt')), nota = 0, fora = 0;
+    bs.forEach(function (b) { if (b.classList.contains('off')) fora += +b.dataset.v; else nota += +b.dataset.v; });
+    var mostra = $('apComoIn').value === 'BOLETO_NOTA' && fora > 0;
+    t.hidden = !mostra;
+    if (mostra) t.querySelector('b').textContent = nota > 0 ? 'nota de ' + brl(nota) + ' · boleto de ' + brl(nota + fora) : 'nenhuma linha na nota: sai só o boleto de ' + brl(fora);
+  }
   function apComo(v) {
     var m = v === 'MENSAL';
     $('apComoIn').value = v;
+    document.querySelectorAll('#apRes .ap-nt').forEach(function (b) { b.hidden = v !== 'BOLETO_NOTA'; });
+    apNotaTot();
     $('apComoSeg').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     $('apVencBox').hidden = m; $('apVenc').disabled = m; $('apCompBox').hidden = !m; $('apComp').disabled = !m;
     if ($('apBancoBox')) $('apBancoBox').hidden = m;
@@ -1235,7 +1259,7 @@
     $('nsPc').textContent = D.aprovador ? (como === 'MENSAL' ? 'no boleto da mensalidade' : 'emissão agora') : (com ? 'sua comissão: ' + brl(com) : (s ? 'sem comissão' : 'escolha o serviço'));
     var comp = $('nsComp').selectedOptions[0];
     var linhas = [['Cliente', c ? (c.num ? c.num + ' · ' : '') + c.nome : '—'], ['Cobrança', { BOLETO_NOTA: 'Boleto + nota fiscal', BOLETO: 'Só boleto', MENSAL: 'Na mensalidade' + (comp ? ' de ' + comp.textContent : '') }[como]]];
-    if (varios) its.forEach(function (i, k) { linhas.push([(k + 1) + 'º serviço', i.s.nome + ' · ' + brl(i.valor) + (i.s.nota || como !== 'BOLETO_NOTA' ? '' : ' (fora da nota)')]); });
+    if (varios) its.forEach(function (i, k) { linhas.push([(k + 1) + 'º serviço', i.s.nome + ' · ' + brl(i.valor) + (i.s.nota || como !== 'BOLETO_NOTA' ? '' : ' (o cadastro sugere fora da nota; quem aprova decide)')]); });
     else linhas.push(['Serviço', s ? s.nome : (ds.valor && ds.sobre === 'MENSAL' ? 'só o desconto' : '—')]);
     if (ds.valor) linhas.push(['Desconto', (ds.sobre === 'MENSAL' ? 'na mensalidade' : 's/ ' + (varios ? 'os serviços' : (s ? s.nome : 'o serviço'))) + ' − ' + brl(ds.valor) + (ds.pct ? ' (' + ds.pct.toLocaleString('pt-BR') + '%)' : '')]);
     var pg = como === 'MENSAL' ? null : pagador(); $('nsPagBox').hidden = como === 'MENSAL';
