@@ -387,11 +387,12 @@ class FinLancamento:
                 total += FinLancamento.comissao_calculada(li, 'PADRAO', None, base=parte)[1]
             return acordo, total.quantize(Decimal('0.01'))
         trava = FinLancamento.travado(l) if l.get('id') else FinLancamento.servico_travado(l['servico_id'])
-        if trava:
-            # 17/11/2026 — Anderson: "é bom ter uma trava das que nunca pagamos comissão". Serviço marcado "Nunca"
-            # (honorário mensal, 13º, taxas) não paga comissão de jeito nenhum: nem pedindo, nem aprovando.
-            return acordo, Decimal('0')
         tipo = tipo or l.get('comissao_pedida_tipo') or 'PADRAO'
+        if trava and tipo == 'PADRAO':
+            # 17/11/2026 — serviço marcado "não paga comissão" (honorário mensal, 13º, taxas): o PADRÃO é zero.
+            # 11/12/2026 — Anderson: "Esse lançar comissão pode permitir em todos! Tem negociação que cobramos alguma
+            # coisa a mais e dá a comissão": deixou de ser trava — Outro % / Valor fixo pedidos ou aprovados valem.
+            return acordo, Decimal('0')
         if tipo == 'PADRAO' and acordo and not acordo.get('servico_id'):
             # 17/11/2026: o catálogo de serviços tem a comissão padrão do serviço (ex.: taxa da Junta = sem comissão);
             # vale para quem tem direito (acordo geral). Acordo da pessoa para AQUELE serviço vence o padrão.
@@ -476,7 +477,8 @@ class FinLancamento:
 
     @staticmethod
     def travado(l):
-        """O pedido inteiro nunca paga comissão: todos os serviços dele são travados no catálogo."""
+        """O pedido inteiro é de serviços marcados "não paga comissão" no catálogo (o padrão é zero; desde 11/12/2026
+        é sugestão: quem pede pode pedir % ou valor fixo e quem aprova decide)."""
         if int(l.get('n_itens') or 0) > 1:
             its = FinLancamento.itens(l['id'])
             return bool(its) and all(i.get('servico_comissao_tipo') == 'SEM' for i in its)

@@ -322,7 +322,7 @@ def lancamentos():
         l['its'] = [[i['descricao'] or i['servico_nome'], float(i['valor'] or 0), 1 if i['emite_nota'] else 0] for i in l['itens']]   # para a caixa de aprovar
     for l in grupos['apr']:      # quanto a comissão dá se aprovar como foi pedida (e se o serviço é travado)
         l['com_prev'] = float(FinLancamento.comissao_calculada(l)[1])
-        l['com_trava'] = False if l.get('origem') == 'COMISSAO' else FinLancamento.travado(l)     # só a comissão: quem aprova decide
+        l['com_trava'] = False if l.get('origem') == 'COMISSAO' else FinLancamento.travado(l)     # padrão zero (só aviso desde 11/12/2026); só a comissão: quem aprova decide
     # 25/11/2026: quem pediu corrige o pedido até a aprovação e depois de reprovado — os dados para a caixa já preenchida
     for l in grupos['apr'] + fora:
         l['ed'] = _dados_edicao(l, aprov)
@@ -1032,8 +1032,8 @@ def lancamento_novo():
                                       Decimal('1'), valor, destino, _eu().id, vencimento=venc,
                                       observacao=(f.get('observacao') or '').strip() or None, competencia=comp,
                                       com_nota=False if so_com else (None if destino == 'MENSAL' else como == 'BOLETO_NOTA'),
-                                      comissao_tipo='FIXO' if so_com else ('SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO')),
-                                      comissao_valor=valor if so_com else (None if p['travado'] else (f.get('comissao_valor') or None)),
+                                      comissao_tipo='FIXO' if so_com else (f.get('comissao_tipo') or 'PADRAO'),      # 11/12/2026: serviço "não paga comissão" não trava mais o pedido
+                                      comissao_valor=valor if so_com else (_dec(f.get('comissao_valor')) if (f.get('comissao_valor') or '').strip() else None),     # 11/12/2026: aceita vírgula ("150,00")
                                       pagador_cliente_id=pagador, origem=p['origem'])
             FinLancamento.gravar_itens(lid, p['itens'])        # 11/12/2026: 2+ serviços viram linhas do pedido
             _marcar_pelo_admin(lid)
@@ -1601,8 +1601,8 @@ def lancamento_editar(lid):
         FinLancamento.editar(lid, p['cliente_id'], p['servico_id'], (f.get('descricao') or p['texto']).strip() or p['texto'], p['valor'], destino,
                              vencimento=p['venc'], observacao=(f.get('observacao') or '').strip() or None, competencia=p['comp'],
                              com_nota=False if so_com else (None if destino == 'MENSAL' else p['como'] == 'BOLETO_NOTA'),
-                             comissao_tipo='FIXO' if so_com else ('SEM' if p['travado'] else (f.get('comissao_tipo') or 'PADRAO')),
-                             comissao_valor=p['valor'] if so_com else (None if p['travado'] else (f.get('comissao_valor') or None)),
+                             comissao_tipo='FIXO' if so_com else (f.get('comissao_tipo') or 'PADRAO'),
+                             comissao_valor=p['valor'] if so_com else (_dec(f.get('comissao_valor')) if (f.get('comissao_valor') or '').strip() else None),
                              pagador_cliente_id=p['pagador'], parcelas=1 if so_com else n, parcelas_datas=None if so_com else datas, origem=p['origem'])
         FinLancamento.gravar_itens(lid, p['itens'])            # 11/12/2026: as linhas do pedido acompanham a alteração
         _marcar_pelo_admin(lid)

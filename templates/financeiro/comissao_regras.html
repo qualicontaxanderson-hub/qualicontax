@@ -244,7 +244,7 @@
   <div class="tx-abas rg-abas">
     <button type="button" class="tx-aba tx-a-ser{{ ' on' if aba == 'servicos' }}" data-p="servicos"><span class="tx-aba-ico"><i class="fas fa-briefcase"></i></span>
       <span class="tx-aba-txt"><span class="tx-aba-lbl">Serviços</span><span class="tx-aba-val">{{ servicos|length }} serviços</span>
-      <span class="tx-aba-sub">{{ n_serv_regra - n_serv_sem }} com comissão própria · {{ n_serv_sem }} nunca paga{{ 'm' if n_serv_sem != 1 }} comissão · {{ n_serv_sem_nota }} nunca sa{{ 'em' if n_serv_sem_nota != 1 else 'i' }} em nota fiscal</span></span></button>
+      <span class="tx-aba-sub">{{ n_serv_regra - n_serv_sem }} com comissão própria · {{ n_serv_sem }} sem comissão por padrão · {{ n_serv_sem_nota }} nunca sa{{ 'em' if n_serv_sem_nota != 1 else 'i' }} em nota fiscal</span></span></button>
     <button type="button" class="tx-aba tx-a-pes{{ ' on' if aba == 'pessoas' }}" data-p="pessoas"><span class="tx-aba-ico"><i class="fas fa-users"></i></span>
       <span class="tx-aba-txt"><span class="tx-aba-lbl">Quem recebe comissão</span><span class="tx-aba-val">{{ n_recebem }} de {{ pessoas|length }} pessoas</span>
       <span class="tx-aba-sub">recebem comissão de serviço · {{ n_carteira }} empresa{{ 's' if n_carteira != 1 }} em carteira de mensalidade</span></span></button>
@@ -376,7 +376,7 @@
       <div class="tx-filtros" id="rgFil"><button type="button" class="tx-f on" data-v="">Todos <b>{{ servicos|length }}</b></button>
         <button type="button" class="tx-f" data-v="acordo">Seguem a pessoa <b>{{ servicos|length - n_serv_regra }}</b></button>
         <button type="button" class="tx-f" data-v="propria">Comissão própria <b>{{ n_serv_regra - n_serv_sem }}</b></button>
-        <button type="button" class="tx-f" data-v="SEM"><i class="fas fa-lock" style="font-size:10px"></i> Nunca pagam comissão <b>{{ n_serv_sem }}</b></button>
+        <button type="button" class="tx-f" data-v="SEM"><i class="fas fa-ban" style="font-size:10px"></i> Sem comissão por padrão <b>{{ n_serv_sem }}</b></button>
         <button type="button" class="tx-f" data-v="semnota"><i class="fas fa-file-circle-xmark" style="font-size:10px"></i> Sem nota fiscal <b>{{ n_serv_sem_nota }}</b></button></div>
       <div class="tx-busca"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="Buscar serviço" data-busca="servicos"></div>
     </div>
@@ -384,7 +384,7 @@
     {% set ordenados = servicos | sort(attribute='nome') %}
     {% for sec, cls, ico, titulo, sub in [('propria', 'sv-pct', 'fa-percent', 'Com comissão própria', 'quem lança recebe o % ou o valor fixo do serviço'),
                                           ('acordo', 'sv-pad', 'fa-user-check', 'Padrão da pessoa', 'a comissão segue o padrão de quem lança'),
-                                          ('SEM', 'sv-sem', 'fa-lock', 'Nunca pagam comissão', 'ninguém recebe, nem pedindo, nem aprovando'),
+                                          ('SEM', 'sv-sem', 'fa-ban', 'Sem comissão por padrão', 'o pedido nasce com zero; % ou valor fixo negociado pode ser pedido e quem aprova decide'),
                                           ('semnota', 'sv-nota', 'fa-barcode', 'Só boleto: taxas e repasses', 'entram no boleto e ficam fora da nota fiscal')] %}
     {% set ns = namespace(n=0) %}
     {% for s in ordenados %}
@@ -394,17 +394,17 @@
       {% if grupo == sec %}
       {% if ns.n == 0 %}<div class="sv-sec {{ cls }}" data-sec="{{ sec }}"><b><i class="fas {{ ico }}"></i> {{ titulo }}</b><small>{{ sub }}</small></div>{% endif %}
       {% set ns.n = ns.n + 1 %}
-      {% set rot_com = {'PCT': ('%g%%' % (s.comissao_valor | float)) if s.comissao_valor else '% a definir', 'FIXO': (s.comissao_valor | float | format_currency) if s.comissao_valor else 'valor a definir', 'SEM': 'nunca paga'}.get(t, 'padrão da pessoa') %}
+      {% set rot_com = {'PCT': ('%g%%' % (s.comissao_valor | float)) if s.comissao_valor else '% a definir', 'FIXO': (s.comissao_valor | float | format_currency) if s.comissao_valor else 'valor a definir', 'SEM': 'zero por padrão'}.get(t, 'padrão da pessoa') %}
       <form class="tx-c sv-c {{ {'PCT': 'sv-pct', 'FIXO': 'sv-fixo', 'SEM': 'sv-sem'}.get(t, 'sv-pad') }}" id="s{{ s.id }}" method="POST" action="{{ url_for('financeiro.servico_comissao') }}" data-b="{{ s.nome }}" data-t="{{ t or 'acordo' }}" data-n="{{ 1 if nota else 0 }}">
         <input type="hidden" name="servico_id" value="{{ s.id }}"><input type="hidden" name="volta" value="regras">
-        <div class="tx-c-top"><span class="tx-c-num" title="{{ {'PCT': 'comissão em %', 'FIXO': 'comissão em valor fixo', 'SEM': 'nunca paga comissão'}.get(t, 'comissão no padrão da pessoa') }}"><i class="fas {{ {'PCT': 'fa-percent', 'FIXO': 'fa-coins', 'SEM': 'fa-lock'}.get(t, 'fa-user-check') }}"></i></span><span class="tx-c-nome" title="{{ s.nome }}">{{ s.nome }}</span><button type="button" class="sv-nome-bt" onclick="svEditar(this, 'nome')" title="Mudar o nome do serviço"><i class="fas fa-pen"></i></button></div>
+        <div class="tx-c-top"><span class="tx-c-num" title="{{ {'PCT': 'comissão em %', 'FIXO': 'comissão em valor fixo', 'SEM': 'sem comissão por padrão'}.get(t, 'comissão no padrão da pessoa') }}"><i class="fas {{ {'PCT': 'fa-percent', 'FIXO': 'fa-coins', 'SEM': 'fa-lock'}.get(t, 'fa-user-check') }}"></i></span><span class="tx-c-nome" title="{{ s.nome }}">{{ s.nome }}</span><button type="button" class="sv-nome-bt" onclick="svEditar(this, 'nome')" title="Mudar o nome do serviço"><i class="fas fa-pen"></i></button></div>
         <div class="tx-c-meio">
           <div>{% if s.valor_padrao %}<div class="tx-c-val">{{ s.valor_padrao | float | format_currency }}</div><div class="tx-c-desc">valor sugerido · vem preenchido na Nova cobrança</div>
                {% else %}<div class="tx-c-val sv-semv">sem valor sugerido</div><div class="tx-c-desc">quem lança digita o valor</div>{% endif %}</div>
           <div class="hp-venc">lançamentos<b>{{ s.n or 0 }}</b></div>
         </div>
         <div class="hp-itens">
-          <div class="hp-it{{ ' trava' if t == 'SEM' }}"><span><i class="fas fa-hand-holding-dollar"></i> Comissão</span><b>{% if t == 'SEM' %}<i class="fas fa-lock"></i> nunca paga{% elif t == 'PCT' and s.comissao_valor %}{{ rot_com }}{% if s.valor_padrao %} <small>≈ {{ ((s.valor_padrao | float) * (s.comissao_valor | float) / 100) | format_currency }}</small>{% endif %}{% else %}{{ rot_com }}{% endif %}</b></div>
+          <div class="hp-it{{ ' trava' if t == 'SEM' }}"><span><i class="fas fa-hand-holding-dollar"></i> Comissão</span><b>{% if t == 'SEM' %}<i class="fas fa-ban"></i> zero por padrão{% elif t == 'PCT' and s.comissao_valor %}{{ rot_com }}{% if s.valor_padrao %} <small>≈ {{ ((s.valor_padrao | float) * (s.comissao_valor | float) / 100) | format_currency }}</small>{% endif %}{% else %}{{ rot_com }}{% endif %}</b></div>
           <div class="hp-it{{ ' nf' if nota else ' sem' }}"><span><i class="fas fa-file-invoice"></i> Nota fiscal</span><b>{% if nota %}sai na nota{% else %}<i class="fas fa-lock"></i> fora da nota · só no boleto{% endif %}</b></div>
         </div>
         <div class="hp-linha">
@@ -426,9 +426,9 @@
               <label><input type="radio" name="tipo" value=""{{ ' checked' if not t }} onchange="rgTipo(this)"><span>Padrão da pessoa</span></label>
               <label><input type="radio" name="tipo" value="PCT"{{ ' checked' if t == 'PCT' }} onchange="rgTipo(this)"><span>%</span></label>
               <label><input type="radio" name="tipo" value="FIXO"{{ ' checked' if t == 'FIXO' }} onchange="rgTipo(this)"><span>R$</span></label>
-              <label title="Trava: ninguém recebe comissão neste serviço, nem pedindo, nem aprovando"><input type="radio" name="tipo" value="SEM"{{ ' checked' if t == 'SEM' }} onchange="rgTipo(this)"><span><i class="fas fa-lock"></i> Nunca</span></label></span>
+              <label title="Sem comissão por padrão: o pedido nasce com zero, mas quem pede pode pedir % ou valor fixo negociado e quem aprova decide"><input type="radio" name="tipo" value="SEM"{{ ' checked' if t == 'SEM' }} onchange="rgTipo(this)"><span><i class="fas fa-ban"></i> Sem (padrão)</span></label></span>
               <span class="rg-rs rg-cv{{ ' pct' if t != 'FIXO' }}"{{ ' hidden' if t not in ('PCT', 'FIXO') }}><i class="pre">R$</i><input class="rg-in" name="valor" inputmode="decimal" value="{{ (('%g' % (s.comissao_valor | float)) | replace('.', ',')) if s.comissao_valor else '' }}" placeholder="{{ '10' if t != 'FIXO' else '0,00' }}"><i class="pos">%</i></span></div>
-            <small class="rg-muted">"Padrão da pessoa" e "Nunca" salvam na hora; % e R$ pedem o número e Salvar.</small></div>
+            <small class="rg-muted">"Padrão da pessoa" e "Sem" salvam na hora; % e R$ pedem o número e Salvar. "Sem" é o padrão do pedido, não trava: comissão negociada pode ser pedida e aprovada.</small></div>
           <div class="rg-bl rg-vs" data-ed="valor"><span class="rg-lbl"><i class="fas fa-tag"></i> Valor sugerido</span>
             <div class="rg-lin"><span class="rg-rs"><i>R$</i><input class="rg-in rg-din" name="valor_padrao" inputmode="numeric" placeholder="0,00" autocomplete="off"
               value="{{ ('%.2f' % (s.valor_padrao | float)) | replace('.', ',') if s.valor_padrao else '' }}"></span></div>
@@ -495,7 +495,7 @@
             <button type="button" class="ns-op on" data-v="" onclick="svnOp(this)"><i class="fas fa-user-check"></i><b>Padrão da pessoa</b><small>o % de quem lançar (ex.: 10%)</small></button>
             <button type="button" class="ns-op rox" data-v="PCT" onclick="svnOp(this)"><i class="fas fa-percent"></i><b>% do serviço</b><small>comissão própria, para todos</small></button>
             <button type="button" class="ns-op azu" data-v="FIXO" onclick="svnOp(this)"><i class="fas fa-coins"></i><b>R$ fixo</b><small>um valor por lançamento</small></button>
-            <button type="button" class="ns-op cin" data-v="SEM" onclick="svnOp(this)"><i class="fas fa-lock"></i><b>Nunca paga</b><small>ninguém recebe, nem pedindo, nem aprovando</small></button>
+            <button type="button" class="ns-op cin" data-v="SEM" onclick="svnOp(this)"><i class="fas fa-ban"></i><b>Sem comissão por padrão</b><small>o pedido nasce com zero; % ou valor fixo negociado pode ser pedido e quem aprova decide</small></button>
           </div><input type="hidden" name="tipo" value="">
           <div class="svn-val" id="svnValBox" hidden><span class="svn-val-l" id="svnValL">Quanto, em %</span>
             <div class="ns-money pct" id="svnComBox"><span id="svnComUn">%</span><input class="ns-in" name="valor" inputmode="decimal" placeholder="10" oninput="svnPrev()"></div></div></section>
@@ -666,7 +666,7 @@
     document.getElementById('svnPvNome').textContent = nome || 'Nome do serviço';
     var pv = document.getElementById('svnPvVal'); pv.textContent = vp ? FMT(vp) : 'sem valor sugerido'; pv.classList.toggle('sv-semv', !vp);
     document.getElementById('svnPvDesc').textContent = vp ? 'valor sugerido · vem preenchido na Nova cobrança' : 'quem lança digita o valor';
-    var com = t === 'SEM' ? 'nunca paga' : t === 'PCT' ? (cv ? cv.toLocaleString('pt-BR') + '%' + (vp ? ' ≈ ' + FMT(vp * cv / 100) : '') : '% a definir') : t === 'FIXO' ? (cv ? FMT(cv) : 'valor a definir') : 'padrão da pessoa';
+    var com = t === 'SEM' ? 'zero por padrão' : t === 'PCT' ? (cv ? cv.toLocaleString('pt-BR') + '%' + (vp ? ' ≈ ' + FMT(vp * cv / 100) : '') : '% a definir') : t === 'FIXO' ? (cv ? FMT(cv) : 'valor a definir') : 'padrão da pessoa';
     document.getElementById('svnPvCom').innerHTML = (t === 'SEM' ? '<i class="fas fa-lock"></i> ' : '') + esc(com);
     document.getElementById('svnPvComL').className = 'hp-it' + (t === 'SEM' ? ' trava' : '');
     document.getElementById('svnPvNota').innerHTML = nota ? 'sai na nota' : '<i class="fas fa-lock"></i> fora da nota · só no boleto';

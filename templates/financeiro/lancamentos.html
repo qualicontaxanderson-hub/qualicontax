@@ -625,8 +625,8 @@
     <section class="ns-b" id="nsComBox"{{ ' hidden' if aprov }}><div class="ns-h"><i class="fas fa-hand-holding-dollar"></i> Sua comissão <em id="nsComPad"></em></div>
       <div class="ns-com"><div class="ns-seg" id="nsSeg"><button type="button" data-v="PADRAO" class="on">Padrão</button><button type="button" data-v="PCT">Outro %</button><button type="button" data-v="FIXO">Valor fixo</button><button type="button" data-v="SEM">Sem comissão</button></div>
         <input class="ns-in" id="nsCv" name="comissao_valor" inputmode="decimal" placeholder="%" hidden><b id="nsCr" style="color:#6d28d9"></b></div>
-      <div class="ns-aviso" id="nsTrava" hidden style="margin-top:10px; background:#fef2f2; border-color:#fecaca; color:#991b1b"><i class="fas fa-lock"></i><span>Este serviço <b>nunca paga comissão</b> (trava das Regras de comissão).</span></div>
-      <div class="ns-aviso" style="margin-top:10px"><i class="fas fa-circle-info"></i><span>A comissão é liberada quando o cliente pagar. Quem aprova pode ajustar; vale o valor aprovado. Taxa que só repassamos (ex.: Junta Comercial) não tem comissão.</span></div></section>
+      <div class="ns-aviso" id="nsTrava" hidden style="margin-top:10px"><i class="fas fa-circle-info"></i><span>Este serviço <b>não paga comissão por padrão</b>. Se negociou algo a mais com o cliente, escolha <b>Outro %</b> ou <b>Valor fixo</b> e explique na observação; quem aprova decide.</span></div>
+      <div class="ns-aviso" style="margin-top:10px"><i class="fas fa-circle-info"></i><span>A comissão é liberada quando o cliente pagar. Quem aprova pode ajustar; vale o valor aprovado.</span></div></section>
     <section class="ns-b"><div class="ns-h"><i class="fas fa-comment"></i> {{ 'Observação' if aprov else 'Observação para quem aprova' }} <em>opcional</em></div><input class="ns-in ns-up" name="observacao" id="nsObs" maxlength="250" placeholder="ex.: combinado com o cliente por telefone"></section>
   </div><aside class="ns-r">
     <section class="ns-b ns-res" id="nsRes"></section>
@@ -926,8 +926,9 @@
     var bn = $('apComoSeg').querySelector('button[data-v="BOLETO_NOTA"]'); bn.disabled = false; bn.title = l.nota ? '' : 'O cadastro deste serviço sugere sem nota; você decide aqui';
     if (!l.nota) $('apComoPed').textContent += ' · o cadastro sugere sem nota';
     apComo(l.cc);
-    $('apSeg').querySelectorAll('button').forEach(function (b) { b.disabled = l.trava && b.dataset.v !== 'SEM'; });
-    if (l.trava) { apSeg('SEM'); $('apPedida').innerHTML = '<i class="fas fa-lock"></i> serviço que nunca paga comissão'; }
+    // 11/12/2026: serviço "não paga comissão" não trava mais a aprovação — o padrão é zero, mas % ou valor fixo pedidos/aprovados valem
+    $('apSeg').querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+    if (l.trava) $('apPedida').textContent += ' · serviço sem comissão por padrão' + (l.pt === 'PCT' || l.pt === 'FIXO' ? ': a pessoa negociou algo a mais, você decide' : '');
     // 11/12/2026: só a comissão — nada a cobrar; quem aprova só decide o valor da comissão
     var oc = !!l.oc;
     $('apComoBox').hidden = oc; $('apComoIn').disabled = oc; $('apVenc').disabled = oc || $('apVenc').disabled; $('apParc').disabled = oc; $('apComp').disabled = oc || $('apComp').disabled;
@@ -1197,10 +1198,12 @@
     // 11/12/2026: a marca "sem nota" do cadastro virou sugestão — a pessoa pode pedir com nota e quem aprova decide
     if (bn) { var semNota = its.length > 0 && its.every(function (i) { return !i.s.nota; }); var sn = bn.querySelector('small'); if (!bn.dataset.txt) bn.dataset.txt = sn.textContent;
               sn.textContent = semNota ? (its.length > 1 ? 'o cadastro sugere sem nota para estes serviços; pode pedir com nota, quem aprova decide' : 'o cadastro sugere sem nota para este serviço; pode pedir com nota, quem aprova decide') : bn.dataset.txt; }
+    // 11/12/2026 — Anderson: "Esse lançar comissão pode permitir em todos! Tem negociação que cobramos alguma coisa a mais e dá a comissão":
+    // serviço "não paga comissão" deixou de travar os botões; o padrão dele é zero e a pessoa pode pedir % ou valor fixo
     var trava = its.length > 0 && its.every(function (i) { return i.s.ct === 'SEM'; });
-    $('nsSeg').querySelectorAll('button').forEach(function (b) { b.disabled = trava && b.dataset.v !== 'SEM'; });
-    $('nsTrava').hidden = !trava; $('nsTrava').querySelector('span').innerHTML = its.length > 1 ? 'Estes serviços <b>nunca pagam comissão</b> (trava das Regras de comissão).' : 'Este serviço <b>nunca paga comissão</b> (trava das Regras de comissão).';
-    if (trava) setCt('SEM'); else if (ct === 'SEM' && !D.aprovador) setCt('PADRAO');
+    $('nsSeg').querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+    $('nsTrava').hidden = !trava; $('nsTrava').querySelector('span').innerHTML = (its.length > 1 ? 'Estes serviços <b>não pagam comissão por padrão</b>.' : 'Este serviço <b>não paga comissão por padrão</b>.') + ' Se negociou algo a mais com o cliente, escolha <b>Outro %</b> ou <b>Valor fixo</b> e explique na observação; quem aprova decide.';
+    if (ct === 'SEM' && !D.aprovador) setCt('PADRAO');
   }
   function resumo() {
     var c = cliente(), s = servico();
@@ -1453,7 +1456,7 @@
     if (ed.competencia && $('nsComp').querySelector('option[value="' + ed.competencia + '"]')) $('nsComp').value = ed.competencia;
     $('nsParc').value = String(ed.parcelas || 1);
     $('nsCv').value = ed.cv ? String(ed.cv).replace('.', ',') : '';
-    if (!(servico() && servico().ct === 'SEM')) setCt(ed.ct || 'PADRAO');
+    setCt(ed.ct || 'PADRAO');
     if (ed.desc) { setDesc('FIXO'); $('nsDescValor').value = brn(ed.desc.valor); $('nsDescMotivo').value = ed.desc.motivo || ''; setDescSobre(ed.desc.sobre || 'SERVICO'); }
     setComo(ed.como);       // chama resumo()
     if (ed.parcelas > 1 && ed.datas && ed.datas.length === ed.parcelas) {      // as datas escolhidas das parcelas
