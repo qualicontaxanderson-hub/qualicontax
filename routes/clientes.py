@@ -1241,18 +1241,47 @@ def _contab_combo(atual_id=None):
     return lista
 
 
-def _lista_clientes_tela():
+def _lista_clientes_tela(com_avulsos=False):
     """Carteira inteira como a tela de Clientes a mostra (cartões, filtros na
     tela e relatórios): get_all + ramos/segmentos/grupos + nível do certificado.
-    Uma fonte só, para o relatório nunca contar diferente dos cartões."""
+    Uma fonte só, para o relatório nunca contar diferente dos cartões.
+    com_avulsos (12/12/2026): a lista única também traz os avulsos (result['avulsos']),
+    enfeitados na MESMA passada (duas idas ao banco a menos)."""
     # Filtros na tela, como em Grupos (10/10/2026, pedido do Anderson): a
     # lista vem inteira (323 em 10/10) e os botões/painel filtram sem
     # recarregar. Os parâmetros da URL só dizem com que filtro a tela abre.
     result = Cliente.get_all(filters={'sort_by': 'numero', 'sort_dir': 'asc'}, page=1, per_page=5000)
     if not result:
         return result
-    _enfeitar_cartoes(result.get('clientes') or [])
+    avulsos = []
+    if com_avulsos:
+        try:
+            avulsos = Cliente.listar_avulsos() or []
+            for a in avulsos:
+                a['f_dias'] = (date.today() - a['avulso_em'].date()).days if a.get('avulso_em') else None
+        except Exception:
+            logger.exception('[clientes] avulsos na lista única falhou')
+            avulsos = []
+    _enfeitar_cartoes((result.get('clientes') or []) + avulsos)
+    result['avulsos'] = avulsos
     return result
+
+
+def _faltas_graves(c):
+    """Etiqueta "A cadastrar" da lista única de Clientes (12/12/2026). O A CADASTRAR completo (utils/a_cadastrar.py)
+    cobra NIRE, IE, sócios, grupo...; na LISTA a etiqueta só aparece quando falta o que impede falar com a empresa:
+    e-mail (do contato ou do CNPJ), telefone/celular (idem) e endereço principal. Devolve a lista de rótulos."""
+    pf = c.get('tipo_pessoa') == 'PF'
+    email = ('' if pf else c.get('contato_email')) or c.get('email')
+    fone = ('' if pf else c.get('contato_celular')) or c.get('celular') or c.get('telefone')
+    faltam = []
+    if not (email or '').strip():
+        faltam.append('e-mail')
+    if not (fone or '').strip():
+        faltam.append('telefone')
+    if not (c.get('end_cidade') or '').strip():
+        faltam.append('endereço')
+    return faltam
 
 
 def _kpis_clientes(lista):
@@ -1306,7 +1335,7 @@ def index():
         filters['sort_by']  = sort_by
         filters['sort_dir'] = sort_dir
 
-        result = _lista_clientes_tela()
+        result = _lista_clientes_tela(com_avulsos=True)
         grupos = GrupoCliente.get_all(situacao='ATIVO')
         ramos_atividade = RamoAtividade.get_all(situacao='ATIVO')
         # Vigias de CNPJ que acharam mudança na Receita e ninguém tratou ainda.
@@ -1316,9 +1345,21 @@ def index():
             vigias_ativas = VG.em_vigia()
             from utils.cnpj_receita import base_em_br
             receita_base = base_em_br()          # só lê app_config: não consulta a Receita
+            vigias_resolvidas = VG.resolvidas()
         except Exception:
             logger.exception('[clientes] vigias com novidade falhou')
             vigias_mudou, vigias_ativas, receita_base = [], [], None
+            vigias_resolvidas = {'aplicadas': 0, 'ignoradas': 0}
+        # 12/12/2026 (Anderson aprovou o modelo de 11/12): clientes, avulsos e "a cadastrar" NUMA LISTA SÓ, cada um
+        # com a sua etiqueta; a vigia vira um botão com número no topo e um marcador no cartão/linha.
+        vigia_por_cliente = {}
+        for v in vigias_ativas:
+            if v.get('cliente_id'):
+                vigia_por_cliente[v['cliente_id']] = 'vigiando'
+        for v in vigias_mudou:
+            if v.get('cliente_id'):
+                vigia_por_cliente[v['cliente_id']] = 'mudou'
+        avulsos = (result or {}).get('avulsos') or []
 
         # Verificar se houve erro na obtenção dos dados
         if result is None:
@@ -1336,10 +1377,18 @@ def index():
         # Vencido = tem certificado e a validade passou; sem certificado = nunca
         # vinculou. Os quatro de certificado somam a carteira inteira.
         stats = dict(stats, **_kpis_clientes(result['clientes']))
+        for c in result['clientes'] + avulsos:
+            c['f_acad'] = _faltas_graves(c)
+            c['f_vigia'] = vigia_por_cliente.get(c['id'], '')
+        stats['avulsos'] = len(avulsos)
+        stats['a_cadastrar'] = sum(1 for c in result['clientes'] + avulsos if c['f_acad'])
 
         return render_template('clientes/index.html',
                              nat_familias=NAT_FAMILIAS,
                              clientes=result['clientes'],
+                             avulsos=avulsos,
+                             vigias_resolvidas=vigias_resolvidas,
+                             contabilidades_json=_contab_combo(),
                              page=result['page'],
                              total_pages=result['total_pages'],
                               total=result['total'],
@@ -1396,6 +1445,9 @@ def relatorio():
     ids = [int(x) for x in (request.args.get('ids') or '').split(',') if x.strip().isdigit()]
     if request.args.get('ids') is not None:
         por_id = {c['id']: c for c in lista}
+        if any(i not in por_id for i in ids):           # 12/12/2026: a lista única também mostra avulsos
+            for a in _enfeitar_cartoes(Cliente.listar_avulsos() or []):
+                por_id.setdefault(a['id'], a)
         lista = [por_id[i] for i in ids if i in por_id]   # a ordem da tela
 
     # Completo: o que o cartão não carrega (fantasia, endereço, CNAE, porte, datas)
@@ -1881,7 +1933,18 @@ def detalhes(id):
     # Inscrições estaduais (09/11/2026): várias, com tipo; o produtor rural (PF) tem as dele
     ies = IE.listar(id)
     produtor_rural = cliente.get('tipo_pessoa') == 'PF' and any('RURAL' in (r.get('nome') or '').upper() for r in ramos_atividade)
+    # 12/12/2026: faixa "Receita Federal" da ficha — vigia de CNPJ (antes só no formulário antigo)
+    vigia, receita_base = None, None
+    if cliente.get('tipo_pessoa') != 'PF' and not Cliente.em_abertura(cliente):
+        try:
+            from utils import cnpj_vigia as VG
+            from utils.cnpj_receita import base_em_br
+            vigia = VG.por_cnpj(cliente.get('cpf_cnpj') or '')
+            receita_base = base_em_br()
+        except Exception:
+            logger.exception('[clientes] vigia da ficha falhou')
     return render_template('clientes/detalhes.html',
+                         vigia=vigia, receita_base=receita_base,
                          ies=ies, ie_isenta=IE.eh_isento(cliente.get('inscricao_estadual')),
                          produtor_rural=produtor_rural, uf_endereco=IE.uf_do_endereco(id),
                          IE_TIPOS=IE.TIPOS, IE_SITUACOES=IE.SITUACOES, IE_UFS=IE.UFS, IE_SINTEGRA=IE.SINTEGRA, IE_SINTEGRA_GERAL=IE.SINTEGRA_GERAL, IE_FORMATOS=IE.FORMATOS, nire_fmt=IE.formatar_nire,
@@ -2375,6 +2438,17 @@ def salvar_campos(id):
                       antes={'documentos': r_antes}, depois={'documentos': r_depois})
             salvos.append('Documentos')
 
+    if (request.get_json(silent=True) or {}).get('vigia_aplicada'):
+        # 12/12/2026: "Ver e aplicar" da faixa Receita Federal — a vigia só conclui no cadastro SALVO (como no formulário)
+        from utils import cnpj_vigia as VG
+        try:
+            v = VG.por_cnpj(cliente.get('cpf_cnpj') or '')
+            if v and v.get('status') == 'mudou':
+                VG.mudar_status(v['cnpj'], 'aplicada')
+                registrar('escrita.vigia_cnpj_aplicada', 'cadastros', tabela='cnpj_vigia',
+                          registro_id=id, depois={'cnpj': v['cnpj'], 'ao_salvar': True, 'pela_ficha': True})
+        except Exception:
+            logger.exception('[vigia] não concluiu a vigia de %s', id)
     return jsonify(ok=True, salvos=salvos, virou_cliente=virou, falta=AC.pendencias_do_cadastro(id))
 
 

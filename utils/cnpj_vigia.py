@@ -137,6 +137,15 @@ def em_vigia():
             for r in rows]
 
 
+def resolvidas():
+    """Quantas vigias já foram tratadas: aplicadas ao cadastro ou ignoradas/paradas.
+    Para o painel "Vigia de CNPJ" da lista de Clientes (12/12/2026)."""
+    r = execute_query(
+        """SELECT SUM(status = 'aplicada') AS aplicadas, SUM(status = 'cancelada') AS ignoradas
+             FROM cnpj_vigia""", fetch=True, fetch_one=True) or {}
+    return {'aplicadas': int(r.get('aplicadas') or 0), 'ignoradas': int(r.get('ignoradas') or 0)}
+
+
 def vigiar(prazo_seg=30, lote=LOTE, dry=False):
     """Uma passada pelas vigias vencidas. Resumo para o manutencao_status."""
     t0 = time.monotonic()

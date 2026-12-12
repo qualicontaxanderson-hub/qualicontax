@@ -94,6 +94,8 @@
         <nav class="qb-pills tu-ind" aria-label="Seções do cadastro">
             <a href="#identificacao"><i class="qb-pt qb-pt-ok"></i>Visão geral</a>
             {% if pj %}<a href="#registros"><i class="qb-pt qb-pt-{{ bol(['nire', 'nire_errado', 'im', 'ie', 'ie_conferir']) }}"></i>Registros</a>{% endif %}
+            {% set rf_on = pj and not em_abertura and not bloq_reserva %}{% set vg_st = (vigia.status if vigia else '') %}
+            {% if rf_on %}<a href="#receita"><i class="qb-pt qb-pt-{{ 'amb' if vg_st == 'mudou' else ('ok' if vg_st == 'vigiando' else 'cinza') }}" id="qbPtRf"></i>Receita</a>{% endif %}
             {% if pode_fin %}<a href="#financeiro"><i class="qb-pt qb-pt-{{ bol(['cobranca']) if contrato else ('verm' if 'cobranca' in fcor else 'amb') }}"></i>Financeiro</a>{% endif %}
             <a href="#regime"><i class="qb-pt qb-pt-{{ bol(['regime', 'origem', 'conferir']) }}"></i>{{ 'Regime' if pj else 'Contrato' }}</a>
             {% if pj %}<a href="#contato-empresa"><i class="qb-pt qb-pt-{{ bol(['telefone_ruim'] + (['email'] if falta.avulso else [])) }}"></i>Contato do CNPJ</a>{% endif %}
@@ -207,6 +209,9 @@
                     </div>
                 </div>
                 {% endif %}
+                {# 12/12/2026 — faixa RECEITA FEDERAL (modelo aprovado 11/12): data da base, "Buscar na Receita agora" e a vigia de
+                   CNPJ, que antes só existia no formulário antigo. O desenho é do JS (vigiaDesenha), a partir de VIGIA. #}
+                {% if rf_on %}<div id="receita" class="qb-rf"><i class="fas fa-landmark"></i><div class="qb-rf-t"><b>Receita Federal</b>{% if receita_base %} · dados de {{ receita_base }}{% endif %}</div></div>{% endif %}
                 <div class="qb-id-pe">
                     {% if cliente.situacao == 'ATIVO' and pode_rota('clientes.inativar') %}
                     <form action="{{ url_for('clientes.inativar', id=cliente.id) }}" method="POST" style="display:inline;">
@@ -230,6 +235,8 @@
                 <h3>Cadastro</h3>
                 <div class="qb-big">{{ falta.ok|length }}<small> de {{ n_tot }} completos</small></div>
                 <div class="qb-trilho">{% for o in falta.ok %}<i></i>{% endfor %}{% for f in falta.faltam|reverse %}<i class="{{ 'v' if f.cor == 'verm' else 'a' }}"></i>{% endfor %}</div>
+                {% if rf_on and vg_st == 'mudou' %}<a class="qb-pend qb-pend-amb qb-pend-rf" id="qbPendRf" href="#receita" title="A vigia de CNPJ achou dados novos na Receita Federal: confira o antes e o depois na faixa Receita Federal">
+                    <i class="fas fa-bell"></i><span>Receita mudou: {{ vigia.diff|map(attribute='rotulo')|join(', ') }}</span><em>conferir</em></a>{% endif %}
                 {% for f in falta.faltam %}
                 {% if f.chave == 'cobranca' and not pode_fin %}
                 <span class="qb-pend qb-pend-semlink qb-pend-{{ 'verm' if f.cor == 'verm' else 'amb' }}" title="{{ f.ajuda }}">
@@ -2090,7 +2097,7 @@
         if (!Object.keys(campos).length) return;
         if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando…'; }
         var b2 = document.getElementById('tuSalvar2'); if (b2) b2.disabled = true;
-        fetch(URL_SALVAR, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ campos: campos }) })
+        fetch(URL_SALVAR, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ campos: campos, vigia_aplicada: window._vigiaAplicar ? 1 : 0 }) })
             .then(function (r) { return r.json().catch(function () { return { ok: false, erro: 'O servidor respondeu algo inesperado (' + r.status + '). Nada foi salvo.' }; }); })
             .then(function (j) {
                 if (j.ok) {
@@ -2291,6 +2298,8 @@
         if (rolar) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     window._fichaEditando = function () { return editando; };
+    window._fichaEntrarEdicao = entrarEdicao;          // faixa Receita Federal (12/12/2026)
+    window._fichaMostrarReceita = function (d, base) { mostrarReceita(d, base); };
     window._fichaPendentes = function () { return Object.keys(pend).length; };
     window._fichaAviso = aviso;
     // DOCUMENTOS da pessoa física (A2): tipo, número, órgão, UF e "vai no contrato"; vários por pessoa
@@ -2441,6 +2450,7 @@
             var b = e.target.closest('button[data-ac]'); if (!b) return;
             if (b.dataset.ac === 'trazer') {
                 var n = 0;
+                if (window._vigiaDiffAberto) window._vigiaAplicar = true;
                 rf.querySelectorAll('input[type=checkbox]:checked').forEach(function (c) {
                     var l = linhas[+c.dataset.i]; n++;
                     if (l.k === 'cnae_fiscal') {
@@ -2458,6 +2468,96 @@
     window.addEventListener('beforeunload', function (e) {
         if (Object.keys(pend).length) { e.preventDefault(); e.returnValue = ''; }
     });
+
+    // ---- Faixa RECEITA FEDERAL + vigia de CNPJ (12/12/2026) -------------------------------------------
+    // A base pública é mensal. "Vigiar mudanças" tira a foto de hoje; o cron consulta a cada 24 h e, quando a
+    // Receita mudar, a faixa fica âmbar, a pílula Receita e o quadro Cadastro avisam, e a lista de Clientes
+    // mostra "Receita mudou". "Ver e aplicar" abre o MESMO antes/depois do Buscar na Receita; nada muda sozinho.
+    (function () {
+        var faixa = document.getElementById('receita'); if (!faixa) return;
+        var CNPJ = {{ ((cliente.cpf_cnpj or '') | replace('.', '') | replace('/', '') | replace('-', '')) | tojson }};
+        var BASE = {{ (receita_base or '') | tojson }};
+        var PODE = {{ 'true' if pode_rota('clientes.cnpj_vigia_acao') else 'false' }};
+        var EDITA = {{ 'true' if pode_rota('clientes.salvar_campos') else 'false' }};
+        var V = {{ (vigia or none) | tojson }};
+        var pt = document.getElementById('qbPtRf');
+        function br(d) {   // "2026-11-06 00:13" → "06/11/2026 00:13"
+            var m = /^(\d{4})-(\d{2})-(\d{2})(.*)$/.exec(String(d || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] + m[4] : (d || '');
+        }
+        function cab(selo, cls) {
+            return '<b>Receita Federal</b>' + (BASE ? ' · dados de ' + esc(BASE) : '') + (selo ? '<span class="qb-rf-selo ' + (cls || '') + '">' + selo + '</span>' : '');
+        }
+        function btnBuscar() { return EDITA ? '<button type="button" data-vg="buscar"><i class="fas fa-magnifying-glass"></i> Buscar na Receita agora</button>' : ''; }
+        function desenhar(v) {
+            V = v || null;
+            var st = V ? V.status : '';
+            var pend = document.getElementById('qbPendRf'); if (pend && st !== 'mudou') pend.remove();
+            if (!V || st === 'cancelada' || st === 'aplicada') {
+                faixa.className = 'qb-rf';
+                faixa.innerHTML = '<i class="fas fa-landmark"></i><div class="qb-rf-t">' + cab('sem vigia')
+                    + '<small>A empresa alterou algo na Junta ou na Receita? Arme a vigia: o sistema consulta todo dia e avisa aqui e em Clientes quando a mudança chegar.</small></div>'
+                    + '<div class="qb-rf-acoes">' + btnBuscar() + (PODE ? '<button type="button" class="qb-rf-b1" data-vg="armar"><i class="fas fa-binoculars"></i> Vigiar mudanças</button>' : '') + '</div>';
+                if (pt) pt.className = 'qb-pt qb-pt-cinza';
+            } else if (st === 'vigiando') {
+                faixa.className = 'qb-rf qb-rf-on';
+                faixa.innerHTML = '<i class="fas fa-binoculars"></i><div class="qb-rf-t">' + cab('<i class="fas fa-eye"></i> vigiando')
+                    + '<small>Vigia armada em ' + esc(br(V.pedido_em)) + (V.pedido_por_nome ? ' por ' + esc(V.pedido_por_nome) : '') + ' · ' + esc(V.consultas) + ' consulta' + (V.consultas == 1 ? '' : 's')
+                    + (V.ultima_consulta_em ? ', última em ' + esc(br(V.ultima_consulta_em)) : '') + (V.proxima_em ? ' · próxima ' + esc(br(V.proxima_em)) : '') + '. Quando a Receita mudar, esta ficha e a lista de Clientes avisam.</small>'
+                    + (V.erro_ultimo ? '<small class="qb-rf-erro"><i class="fas fa-triangle-exclamation"></i> Última consulta falhou: ' + esc(V.erro_ultimo) + ' — tenta de novo em 6 h.</small>' : '') + '</div>'
+                    + '<div class="qb-rf-acoes">' + btnBuscar() + (PODE ? '<button type="button" data-vg="cancelar"><i class="fas fa-eye-slash"></i> Parar de vigiar</button>' : '') + '</div>';
+                if (pt) pt.className = 'qb-pt qb-pt-ok';
+            } else {
+                var campos = (V.diff || []).map(function (d) { return '<span>' + esc(d.rotulo) + '</span>'; }).join('');
+                faixa.className = 'qb-rf qb-rf-mudou';
+                faixa.innerHTML = '<i class="fas fa-bell"></i><div class="qb-rf-t"><b>A Receita mudou</b> em ' + esc(br(V.mudou_em)) + '<span class="qb-rf-selo">mudança achada</span>'
+                    + '<small>' + (V.diff || []).length + ' campo' + ((V.diff || []).length === 1 ? '' : 's') + ' diferente' + ((V.diff || []).length === 1 ? '' : 's') + ' da foto de ' + esc(br(V.pedido_em)) + ': <span class="qb-rf-campos">' + campos + '</span></small>'
+                    + '<small>Confira o antes e o depois e traga o que quiser para o cadastro. Nada muda sozinho.</small></div>'
+                    + '<div class="qb-rf-acoes">' + (EDITA ? '<button type="button" class="qb-rf-b1" data-vg="ver"><i class="fas fa-table-columns"></i> Ver e aplicar</button>' : '')
+                    + (PODE ? '<button type="button" data-vg="ignorar"><i class="fas fa-xmark"></i> Ignorar</button>' : '') + '</div>';
+                if (pt) pt.className = 'qb-pt qb-pt-amb';
+            }
+        }
+        function post(url, corpo) {
+            return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo || {}) }).then(function (r) { return r.json(); });
+        }
+        function ocupado(b, txt) { faixa.querySelectorAll('button').forEach(function (x) { x.disabled = true; }); b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + txt; }
+        faixa.addEventListener('click', function (e) {
+            var b = e.target.closest('button[data-vg]'); if (!b) return;
+            var ac = b.dataset.vg;
+            if (ac === 'buscar') {
+                entrarEdicao(true);
+                var br = document.getElementById('edReceita'); if (br) setTimeout(function () { br.click(); }, 150);
+                return;
+            }
+            if (ac === 'ver') {
+                if (!V || !V.novo) { aviso('A vigia não guardou os dados novos; use Buscar na Receita agora.', true); return; }
+                entrarEdicao(true);
+                window._vigiaDiffAberto = true;
+                setTimeout(function () {
+                    mostrarReceita(V.novo, BASE);
+                    var rf = document.getElementById('edRf'); if (rf) rf.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 150);
+                return;
+            }
+            if (ac === 'armar') {
+                if (CNPJ.length !== 14) { aviso('O CNPJ do cadastro está incompleto.', true); return; }
+                ocupado(b, 'Tirando a foto de referência na Receita…');
+                post('/api/cnpj-vigia/' + CNPJ + '/armar', { cliente_id: {{ cliente.id|int }} })
+                    .then(function (d) { if (d.success) { desenhar(d.vigia); aviso('Vigia armada. O sistema consulta a Receita a cada 24 h e avisa quando mudar.'); } else { aviso(d.message || 'Não foi possível armar a vigia.', true); desenhar(V); } })
+                    .catch(function () { aviso('Não foi possível armar a vigia agora.', true); desenhar(V); });
+                return;
+            }
+            if (ac === 'cancelar' || ac === 'ignorar') {
+                if (ac === 'ignorar' && !confirm('Ignorar a mudança que a Receita fez? A vigia para e o aviso some da lista de Clientes.')) return;
+                ocupado(b, ac === 'ignorar' ? 'Ignorando…' : 'Parando…');
+                post('/api/cnpj-vigia/' + CNPJ + '/' + ac)
+                    .then(function (d) { if (d.success) { desenhar(d.vigia); aviso(ac === 'ignorar' ? 'Mudança ignorada. A vigia parou.' : 'A vigia parou.'); } else { aviso(d.message || 'Não deu certo.', true); desenhar(V); } })
+                    .catch(function () { aviso('Sem conexão com o servidor.', true); desenhar(V); });
+            }
+        });
+        desenhar(V);
+        if (location.hash === '#receita') setTimeout(function () { faixa.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 300);
+    })();
 
     // pílulas e "resolver": rolam até o bloco; se for campo, já abre
     var travaPilula = null;

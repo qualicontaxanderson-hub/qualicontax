@@ -570,6 +570,38 @@
 .qb-chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:18px; }
 .qb-chips span { font-size:12px; font-weight:600; background:rgba(255,255,255,.14); border-radius:99px; padding:4px 11px; }
 .qb-id-pe { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,.14); }
+/* Faixa "Receita Federal" com a vigia de CNPJ (12/12/2026, modelo aprovado em 11/12). Três estados: sem vigia (clara),
+   vigiando (azulada) e mudança achada (âmbar). O antes/depois usa a MESMA caixa do Buscar na Receita (.ed-rf). */
+.qb-rf { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:14px; padding:11px 14px; border-radius:12px;
+         background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.28); color:#fff; font-size:13px; line-height:1.45; }
+.qb-rf > i { font-size:16px; opacity:.95; }
+.qb-rf .qb-rf-t { flex:1; min-width:260px; }
+.qb-rf .qb-rf-t b { font-weight:800; }
+.qb-rf .qb-rf-t small { display:block; opacity:.85; font-size:12px; }
+.qb-rf .qb-rf-t small.qb-rf-erro { color:#fde68a; opacity:1; }
+.qb-rf .qb-rf-selo { display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:800; letter-spacing:.3px; text-transform:uppercase;
+                     border-radius:99px; padding:2px 9px; background:rgba(255,255,255,.18); margin-left:8px; vertical-align:middle; }
+.qb-rf .qb-rf-acoes { display:flex; gap:8px; flex-wrap:wrap; }
+.qb-rf button { display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 13px; border-radius:9px; font:inherit; font-size:12.5px;
+                font-weight:700; cursor:pointer; border:1px solid rgba(255,255,255,.55); background:transparent; color:#fff; white-space:nowrap; }
+.qb-rf button:hover { background:rgba(255,255,255,.12); }
+.qb-rf button[disabled] { opacity:.6; cursor:default; }
+.qb-rf .qb-rf-b1 { background:#fff; color:#0f3d2e; border-color:#fff; }
+.qb-rf .qb-rf-b1:hover { background:#eafff3; }
+.qb-rf.qb-rf-on { background:rgba(224,242,254,.16); border-color:rgba(186,230,253,.6); }
+.qb-rf.qb-rf-on .qb-rf-selo { background:#bae6fd; color:#0c4a6e; }
+.qb-rf.qb-rf-mudou { background:#fffbeb; border-color:#fcd34d; color:#78350f; }
+.qb-rf.qb-rf-mudou > i { color:#d97706; }
+.qb-rf.qb-rf-mudou .qb-rf-selo { background:#fde68a; color:#78350f; }
+.qb-rf.qb-rf-mudou .qb-rf-t small { opacity:1; color:#92400e; }
+.qb-rf.qb-rf-mudou button { border-color:#fcd34d; color:#78350f; background:#fff; }
+.qb-rf.qb-rf-mudou button:hover { background:#fef3c7; }
+.qb-rf.qb-rf-mudou .qb-rf-b1 { background:#b45309; border-color:#b45309; color:#fff; }
+.qb-rf.qb-rf-mudou .qb-rf-b1:hover { background:#92400e; }
+.qb-rf-campos { display:inline-flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.qb-rf-campos span { background:rgba(255,255,255,.75); color:#78350f; border-radius:6px; padding:1px 7px; font-size:11.5px; font-weight:700; }
+.qb-pend-rf em { color:#92400e; }
+@media (max-width:600px) { .qb-rf .qb-rf-t { min-width:0; flex-basis:100%; } .qb-rf .qb-rf-acoes { width:100%; } .qb-rf button { flex:1; justify-content:center; } }
 .qb-link-claro { display:inline-flex; align-items:center; gap:7px; font:inherit; font-size:13px; font-weight:600; color:#bbf7d0; background:none; border:0; padding:0; cursor:pointer; text-decoration:none; }
 .qb-link-claro:hover { color:#fff; } .qb-link-perigo { color:#fecaca; } .qb-link-perigo:hover { color:#fff; }
 

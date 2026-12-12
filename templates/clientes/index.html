@@ -3,35 +3,21 @@
 {% block title %}Clientes - Qualicontax{% endblock %}
 
 {% block content %}
+{# 12/12/2026 — tela redesenhada (modelo aprovado pelo Anderson em 11/12, "pode construir" em 12/12):
+   · clientes, avulsos e "a cadastrar" NUMA LISTA SÓ, cada um com a sua etiqueta (AV/Avulso em amarelo;
+     "A cadastrar" em laranja só quando falta e-mail, telefone ou endereço — a dica diz o que falta);
+   · busca grande no topo verde (nome, número, CNPJ/CPF, cidade, grupo, e-mail); Enter abre a ficha quando sobra um;
+   · a vigia de CNPJ virou um botão com número ao lado de Relatórios (abre um painel centralizado) e o 7º cartão da fita;
+   · filtros numa linha só: situação em botões + listinhas (Regime, Tipo jurídico, Segmento, Origem, Grupo, Ramo,
+     Município, Certificado, Vigia de CNPJ); · Cartões | Lista (tabela com a mesma informação).
+   O cartão continua sendo clientes/_cartao.html (o MESMO de Avulsos). #}
 {% from 'clientes/_cartao.html' import cartao_cliente %}
+{% from 'clientes/_contab_anterior.html' import campo_contab, contab_js %}
 {% include 'clientes/_cartao_css.html' %}
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/css/tom-select.default.min.css">
-<style>
-.cli-vigias { margin:14px 0 6px; background:#fffbeb; border:1px solid #fcd34d; border-radius:12px; padding:12px 16px; }
-.cli-vigias-cab { font-size:13px; color:#78350f; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
-.cli-vigias-cab span { color:#92400e; font-weight:400; }
-.cli-vigias-lista { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
-.cli-vigia { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) auto; gap:12px; align-items:center;
-             background:#fff; border:1px solid #fde68a; border-radius:9px; padding:8px 12px; text-decoration:none; color:inherit; font-size:12.5px; }
-.cli-vigia:hover { border-color:#f59e0b; }
-.cli-vigia-nome { font-weight:700; color:#0f3d2e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cli-vigia-campos { color:#92400e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cli-vigia-data { color:#94a3b8; font-size:11.5px; white-space:nowrap; }
-@media (max-width:820px) { .cli-vigia { grid-template-columns:1fr; gap:3px; }
-                           .cli-vigia-campos { white-space:normal; } }
-.cli-vigias-ok { background:#f0fdf4; border-color:#bbf7d0; }
-.cli-vigias-ok .cli-vigias-cab { color:#14532d; }
-.cli-vigias-ok .cli-vigias-cab span { color:#166534; }
-.cli-vigias-ok .cli-vigia { border-color:#dcfce7; }
-.cli-vigias-ok .cli-vigia:hover { border-color:#22c55e; }
-.cli-vigias-ok .cli-vigia-campos { color:#166534; }
-.cli-vg-ajuda { margin-top:8px; font-size:12.5px; }
-.cli-vg-ajuda summary { cursor:pointer; color:#0f766e; font-weight:600; list-style:none; display:inline-flex; align-items:center; gap:6px; }
-.cli-vg-ajuda summary::-webkit-details-marker { display:none; }
-.cli-vg-ajuda-txt { margin-top:8px; background:#fff; border:1px solid #e2e8f0; border-radius:9px; padding:10px 14px; color:#334155; line-height:1.55; max-width:900px; }
-.cli-vg-ajuda-txt p { margin:0 0 6px; }
-.cli-vg-ajuda-txt ol { margin:0 0 6px; padding-left:20px; }
-</style>
+{% set n_mudou = vigias_mudou|length %}{% set n_vig = vigias_ativas|length %}
+{% set pode_vigia = pode_rota('clientes.cnpj_vigia_acao') %}
+{% set REG_ROT = {'lucro_real': 'Lucro Real', 'lucro_presumido': 'Lucro Presumido', 'simples': 'Simples Nacional', 'mei': 'MEI', 'pf': 'Pessoa Física'} %}
+{% set CERT_ROT = {'ok': 'Válido', 'laranja': 'Vence em 30 dias', 'vencido': 'Vencido', 'sem_data': 'Sem certificado'} %}
 
 {% include 'cadastros/_nav_cadastros.html' %}
 
@@ -40,16 +26,21 @@
     <div class="ef-hero-inner ef-hero-head">
         <div>
             <h1 class="ef-hero-title">Clientes</h1>
-            <p class="ef-hero-sub">{{ stats.total or 0 }} empresa{{ '' if (stats.total or 0) == 1 else 's' }} cadastrada{{ '' if (stats.total or 0) == 1 else 's' }}</p>
+            <p class="ef-hero-sub">{{ stats.total or 0 }} cliente{{ '' if (stats.total or 0) == 1 else 's' }} · {{ stats.avulsos or 0 }} avulso{{ '' if (stats.avulsos or 0) == 1 else 's' }} · {{ stats.a_cadastrar or 0 }} a cadastrar</p>
         </div>
         <div class="ef-hero-actions">
-            {# Relatórios (11/10/2026): saem com os clientes que estão NA TELA, na ordem escolhida #}
+            {# Vigia de CNPJ: o sino com o número de empresas com dados novos na Receita; o detalhe abre num painel #}
+            <button type="button" class="cli-sino{{ ' quieto' if not n_mudou }}" id="cfSino" onclick="vgAbrir()"
+                    title="{{ n_mudou ~ ' empresa' ~ ('' if n_mudou == 1 else 's') ~ ' com dados novos na Receita: clique para ver' if n_mudou else 'Vigia de CNPJ: nenhuma mudança na Receita' }}">
+                <i class="fas fa-bell"></i> Vigia<span class="cli-sino-n" id="cfSinoN">{{ n_mudou }}</span>
+            </button>
+            {# Relatórios (11/10/2026): saem com os cadastros que estão NA TELA, na ordem escolhida #}
             <div class="cli-exp">
                 <button type="button" class="ef-btn" id="cfExpBtn" aria-haspopup="true" aria-expanded="false">
                     <i class="fas fa-file-export"></i> Relatórios <i class="fas fa-chevron-down cli-exp-chev"></i>
                 </button>
                 <div class="cli-exp-menu" id="cfExpMenu" hidden>
-                    <div class="cli-exp-cab">Sai com os <b id="cfExpN">0</b> clientes da tela, na ordem escolhida</div>
+                    <div class="cli-exp-cab">Sai com os <b id="cfExpN">0</b> cadastros da tela, na ordem escolhida</div>
                     <button type="button" data-tipo="resumido" data-fmt="pdf"><i class="fas fa-file-pdf cli-exp-pdf"></i>
                         <span><b>Resumido em PDF</b><small>Nº, razão, CNPJ, regime, município, grupo e certificado</small></span></button>
                     <button type="button" data-tipo="resumido" data-fmt="xlsx"><i class="fas fa-file-excel cli-exp-xls"></i>
@@ -61,16 +52,24 @@
                         <span><b>Completo em Excel</b><small>Todos os campos do cadastro, uma coluna para cada</small></span></button>
                 </div>
             </div>
-            <a href="{{ url_for('clientes.novo') }}" class="ef-btn ef-btn-primary">
+            {% if pode_rota('clientes.novo') %}<a href="{{ url_for('clientes.novo') }}" class="ef-btn ef-btn-primary">
                 <i class="fas fa-plus"></i> Novo Cliente
-            </a>
+            </a>{% endif %}
+        </div>
+    </div>
+    <div class="ef-hero-inner cli-busca-wrap">
+        <div class="cli-busca">
+            <i class="fas fa-magnifying-glass"></i>
+            <input id="cfBusca" type="search" placeholder="Buscar cliente: nome, número, CNPJ ou CPF, cidade, grupo, e-mail…" autocomplete="off" aria-label="Buscar cliente">
+            <button type="button" class="cli-busca-x" id="cfBuscaX" hidden title="Limpar a busca"><i class="fas fa-xmark"></i></button>
+            <span class="cli-busca-dica"><kbd>Enter</kbd> abre a ficha quando sobra um só</span>
         </div>
     </div>
 </div>
 
 <div class="ef-body">
-    <!-- ── Fita de KPIs (flutua metade sobre o verde). Clicar filtra. ───── -->
-    <div class="cli-kpis">
+    <!-- ── Fita de KPIs (flutua metade sobre o verde). Clicar filtra; a vigia abre o painel. ───── -->
+    <div class="cli-kpis cli-kpis-7">
         <button type="button" class="cli-kpi" data-kpi="ativos" title="Mostrar só os clientes ativos">
             <span class="cli-kpi-ico" style="background:#dcfce7; color:#15803d;"><i class="fas fa-circle-check"></i></span>
             <div class="cli-kpi-body">
@@ -113,219 +112,214 @@
                 <span class="cli-kpi-lbl">Sem certificado</span>
             </div>
         </button>
-    </div>
-
-    {# Vigia de CNPJ (22/09/2026): empresas cuja foto na Receita mudou desde
-       que alguém armou a vigia. Some quando a pessoa aplica ou ignora no cadastro. #}
-    {# 15/10/2026 (pedido do Anderson): sem mudança, a caixa sumia e ninguém
-       sabia que a vigia existia. Agora o quadro verde mostra quem está sendo
-       vigiado e explica, para toda a equipe, para que serve e como usar. #}
-    {% set vg_ajuda %}
-    <details class="cli-vg-ajuda">
-        <summary><i class="fas fa-circle-question"></i> Para que serve a vigia e como usar</summary>
-        <div class="cli-vg-ajuda-txt">
-            <p><b>Para que serve.</b> A Receita Federal atualiza os dados de CNPJ que o sistema consulta
-            <b>uma vez por mês</b>{% if receita_base %} (os dados de hoje são de <b>{{ receita_base }}</b>){% endif %}.
-            Se a empresa mudou algo (nome, endereço, atividade, sócios, porte, situação) depois dessa data,
-            a busca do CNPJ ainda traz o dado antigo. A vigia evita que alguém precise lembrar de
-            consultar de novo todo dia.</p>
-            <p><b>Como usar.</b></p>
-            <ol>
-                <li>Abra o cadastro da empresa e clique em <b>Vigiar mudanças na Receita</b> (logo abaixo da busca do CNPJ).</li>
-                <li>O sistema consulta a Receita <b>sozinho, uma vez por dia</b>. Enquanto nada muda, a empresa fica neste quadro verde.</li>
-                <li>Quando a Receita mudar, a empresa aparece aqui <b>em amarelo</b>, com os campos que mudaram.</li>
-                <li>Abra o cadastro, confira o antes e o depois e clique em <b>Aplicar no formulário</b> (ou em <b>Ignorar</b>). Depois, <b>salve</b>.</li>
-            </ol>
-            <p><b>Por que não troca sozinho?</b> O nome da empresa também está na pasta do Dropbox, nos
-            documentos e nos contratos. Quem confere e aplica é sempre uma pessoa.</p>
-        </div>
-    </details>
-    {% endset %}
-    {% if vigias_mudou %}
-    <div class="cli-vigias">
-        <div class="cli-vigias-cab"><i class="fas fa-bell"></i>
-            <b>{{ vigias_mudou|length }}</b> empresa{{ 's' if vigias_mudou|length != 1 else '' }} com dados novos na Receita
-            <span>— a vigia de CNPJ achou mudança; abra o cadastro para aplicar ou ignorar.</span>
-        </div>
-        <div class="cli-vigias-lista">
-        {% for v in vigias_mudou %}
-            <a class="cli-vigia" href="{{ url_for('clientes.editar', id=v.cliente_id) if v.cliente_id else url_for('clientes.novo') }}">
-                <span class="cli-vigia-nome">{% if v.numero %}{{ v.numero }} - {% endif %}{{ v.nome }}</span>
-                <span class="cli-vigia-campos">{{ v.campos|join(' · ') }}{% if v.n_campos > 4 %} · +{{ v.n_campos - 4 }}{% endif %}</span>
-                <span class="cli-vigia-data">{{ v.mudou_em }}</span>
-            </a>
-        {% endfor %}
-        </div>
-        {% if not vigias_ativas %}{{ vg_ajuda }}{% endif %}
-    </div>
-    {% endif %}
-    {% if vigias_ativas or not vigias_mudou %}
-    <div class="cli-vigias cli-vigias-ok">
-        <div class="cli-vigias-cab"><i class="fas fa-binoculars"></i>
-            {% if vigias_ativas %}
-            <b>Vigia de CNPJ: {{ vigias_ativas|length }}</b> empresa{{ 's' if vigias_ativas|length != 1 else '' }} sendo vigiada{{ 's' if vigias_ativas|length != 1 else '' }}
-            <span>— nenhuma mudança na Receita até agora.{% if receita_base %} Dados da Receita de {{ receita_base }}.{% endif %}</span>
-            {% else %}
-            <b>Vigia de CNPJ:</b>
-            <span>nenhuma empresa sendo vigiada agora.{% if receita_base %} Dados da Receita de {{ receita_base }}.{% endif %}</span>
-            {% endif %}
-        </div>
-        {% if vigias_ativas %}
-        <div class="cli-vigias-lista">
-        {% for v in vigias_ativas %}
-            <a class="cli-vigia" href="{{ url_for('clientes.editar', id=v.cliente_id) if v.cliente_id else url_for('clientes.novo') }}">
-                <span class="cli-vigia-nome">{% if v.numero %}{{ v.numero }} - {% endif %}{{ v.nome }}</span>
-                <span class="cli-vigia-campos">vigiando desde {{ v.desde }}{% if v.por %} ({{ v.por }}){% endif %} · {{ v.consultas }} consulta{{ 's' if v.consultas != 1 else '' }}, nada mudou{% if v.falhou %} · última consulta falhou, tenta de novo em 6 h{% endif %}</span>
-                <span class="cli-vigia-data">{% if v.proxima %}próxima {{ v.proxima }}{% endif %}</span>
-            </a>
-        {% endfor %}
-        </div>
-        {% endif %}
-        {{ vg_ajuda }}
-    </div>
-    {% endif %}
-
-    {# Filtros (10/10/2026, pedido do Anderson): igual à tela de Grupos —
-       Situação, Regime e Segmento em botões; Razão social, Grupo, Ramo,
-       Município, Estado e Certificado no painel "Filtros". Tudo filtra na
-       tela, sem recarregar; cada botão conta com os outros filtros. #}
-    {# 15/10/2026 (Anderson: "está bagunçado a parte dos Filtros"): um cartão,
-       uma linha por filtro, rótulo alinhado à esquerda e o botão Filtros no topo. #}
-    <div class="cli-filtros">
-    <div class="cli-f-row">
-        <span class="cli-seg-rot">Situação</span>
-        <div class="gc-pills" id="cfSitPills" role="group" aria-label="Situação do cliente">
-            <button type="button" class="gc-pill" data-v="">Todos <b></b></button>
-            <button type="button" class="gc-pill" data-v="ATIVO">Ativos <b></b></button>
-            <button type="button" class="gc-pill" data-v="INATIVO">Inativos <b></b></button>
-        </div>
-    </div>
-    <div class="cli-f-row cli-f-dir">
-        <span class="cli-seg-rot">Regime</span>
-        <div class="gc-pills gc-pills-reg" id="cfRegPills" role="group" aria-label="Regime de tributação">
-            <button type="button" class="gc-pill" data-v="">Todos os regimes</button>
-            <button type="button" class="gc-pill gc-pr-lucro_real" data-v="lucro_real">Lucro Real <b></b></button>
-            <button type="button" class="gc-pill gc-pr-lucro_presumido" data-v="lucro_presumido">Lucro Presumido <b></b></button>
-            <button type="button" class="gc-pill gc-pr-simples" data-v="simples">Simples Nacional <b></b></button>
-            <button type="button" class="gc-pill gc-pr-mei" data-v="mei">MEI <b></b></button>
-            <button type="button" class="gc-pill gc-pr-pf" data-v="pf">Pessoa Física <b></b></button>
-        </div>
-    </div>
-    {# TIPO JURÍDICO (14/10/2026): família da natureza da Receita. S/A tem
-       acionistas, diretoria com mandato e AGO anual — é o que mais pede controle. #}
-    <div class="cli-f-row">
-        <span class="cli-seg-rot">Tipo jurídico</span>
-        <div class="gc-pills cli-pills-seg" id="cfNatPills" role="group" aria-label="Tipo jurídico">
-            <button type="button" class="gc-pill" data-v="">Todos</button>
-            {% for v, rot in nat_familias or [] %}
-            <button type="button" class="gc-pill" data-v="{{ v }}">{{ rot }} <b></b></button>
-            {% endfor %}
-            <button type="button" class="gc-pill cli-seg-sem" data-v="-" title="Empresa sem a natureza jurídica — falta buscar o CNPJ na Receita"><i class="fas fa-circle-exclamation"></i> Sem informação <b></b></button>
-        </div>
-    </div>
-    <div class="cli-f-row cli-f-dir">
-        <span class="cli-seg-rot">Segmento</span>
-        <div class="gc-pills cli-pills-seg" id="cfSegPills" role="group" aria-label="Segmento">
-            <button type="button" class="gc-pill" data-v="">Todos</button>
-            <button type="button" class="gc-pill" data-v="COMERCIO"><i class="fas fa-store"></i> Comércio <b></b></button>
-            <button type="button" class="gc-pill" data-v="SERVICOS"><i class="fas fa-screwdriver-wrench"></i> Prestação de Serviços <b></b></button>
-            <button type="button" class="gc-pill" data-v="LOCACAO"><i class="fas fa-key"></i> Locação <b></b></button>
-            <button type="button" class="gc-pill" data-v="INDUSTRIA"><i class="fas fa-industry"></i> Indústria <b></b></button>
-            <button type="button" class="gc-pill cli-seg-sem" data-v="-" title="Cadastros sem ramo de atividade — para completar"><i class="fas fa-circle-exclamation"></i> Sem ramo <b></b></button>
-        </div>
-    </div>
-
-    {# ORIGEM (14/10/2026): de onde a empresa cliente veio — a regra pede
-       "aberta pela Qualicontax" OU a contabilidade anterior. #}
-    <div class="cli-f-row">
-        <span class="cli-seg-rot">Origem</span>
-        <div class="gc-pills cli-pills-seg" id="cfOriPills" role="group" aria-label="Origem da empresa">
-            <button type="button" class="gc-pill" data-v="">Todas</button>
-            <button type="button" class="gc-pill" data-v="casa"><i class="fas fa-building-circle-check"></i> Aberta pela Qualicontax <b></b></button>
-            <button type="button" class="gc-pill" data-v="anterior"><i class="fas fa-right-to-bracket"></i> Veio de outro escritório <b></b></button>
-            <button type="button" class="gc-pill cli-seg-sem" data-v="sem" title="Empresa cliente sem a origem — falta informar a contabilidade anterior"><i class="fas fa-circle-exclamation"></i> Sem origem <b></b></button>
-        </div>
-    </div>
-
-    {# GRUPO à vista (17/11/2026). Anderson: "ter o filtro de consultar pelo Grupo e aparecer só as empresas
-       daquele grupo" — o campo existia escondido no "Mais filtros". #}
-    <div class="cli-f-row cli-f-grp">
-        <label class="cli-seg-rot" for="cfGrp-ts-control"><i class="fas fa-layer-group"></i> Grupo</label>
-        <div class="gf-campo"><select id="cfGrp" multiple placeholder="Digite ou escolha o grupo"></select></div>
-    </div>
-
-    <div class="cli-f-acao">
-        <button type="button" class="gc-filtros-btn" id="cfBtn" onclick="cfToggle()" aria-expanded="false" aria-controls="cfPainel">
-            <i class="fas fa-sliders-h"></i> Mais filtros <span class="gf-n" id="cfN"></span>
-            <i class="fas fa-chevron-down gf-chev"></i>
+        <button type="button" class="cli-kpi cli-kpi-vigia" data-kpi="vigia" title="Empresas vigiadas na Receita Federal: clique para ver o painel">
+            <span class="cli-kpi-ico" style="background:#ecfeff; color:#0e7490;"><i class="fas fa-binoculars"></i></span>
+            <div class="cli-kpi-body">
+                <strong class="cli-kpi-val" id="cfKpiVg">{{ n_vig + n_mudou }}</strong>
+                <span class="cli-kpi-lbl" id="cfKpiVgL">Vigia de CNPJ · {% if n_mudou %}<b>{{ n_mudou }} com mudança</b>{% else %}nada mudou{% endif %}</span>
+            </div>
         </button>
     </div>
-    </div>
 
-    <div class="gf-painel" id="cfPainel" aria-hidden="true">
-        <div class="gf-painel-in">
-            <div class="gf-campos cli-campos">
-                <div class="gf-campo">
-                    <label for="cfEmp"><i class="fas fa-building"></i> Razão social</label>
-                    <select id="cfEmp" multiple placeholder="Nome, número, CNPJ/CPF ou e-mail"></select>
-                </div>
-                <div class="gf-campo">
-                    <label for="cfRamo"><i class="fas fa-briefcase"></i> Ramo de atividade</label>
-                    <select id="cfRamo" multiple placeholder="Todos os ramos"></select>
-                </div>
-                <div class="gf-campo">
-                    <label for="cfCid"><i class="fas fa-location-dot"></i> Município</label>
-                    <select id="cfCid" multiple placeholder="Todos os municípios"></select>
-                </div>
-                <div class="gf-campo">
-                    <label for="cfUf"><i class="fas fa-map"></i> Estado</label>
-                    <select id="cfUf" multiple placeholder="Todos"></select>
-                </div>
-                <div class="gf-campo">
-                    <label for="cfCert"><i class="fas fa-certificate"></i> Certificado</label>
-                    <select id="cfCert" multiple placeholder="Todos"></select>
-                </div>
-            </div>
-            <div class="gf-rodape">
-                <span class="gf-dica"><i class="fas fa-circle-info"></i> Cada campo mostra só o que existe com os outros filtros; o número é de clientes.</span>
-                <button type="button" class="gf-limpar" onclick="cfLimpar()"><i class="fas fa-eraser"></i> Limpar filtros</button>
-            </div>
+    {# ── Filtros numa linha só ─────────────────────────────────────────── #}
+    <div class="cli-tool" id="cfTool">
+        <div class="gc-pills cli-sit" id="cfSit" role="group" aria-label="Situação do cadastro">
+            <button type="button" class="gc-pill on" data-s="todos">Todos <b></b></button>
+            <button type="button" class="gc-pill" data-s="cliente">Clientes <b></b></button>
+            <button type="button" class="gc-pill av" data-s="avulso">Avulsos <b></b></button>
+            <button type="button" class="gc-pill acad" data-s="acad" title="Falta e-mail, telefone ou endereço">A cadastrar <b></b></button>
+            <button type="button" class="gc-pill" data-s="inativo">Inativos <b></b></button>
         </div>
+        <span class="cli-sep"></span>
+        <div class="cli-chips" id="cfChips">
+            <button type="button" class="cli-chip" data-f="reg"><i class="fas fa-scale-balanced"></i> <span>Regime</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip" data-f="nat"><i class="fas fa-landmark"></i> <span>Tipo jurídico</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip" data-f="seg"><i class="fas fa-store"></i> <span>Segmento</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip" data-f="ori"><i class="fas fa-right-to-bracket"></i> <span>Origem</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip" data-f="grp"><i class="fas fa-layer-group"></i> <span>Grupo</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip" data-f="ramo"><i class="fas fa-briefcase"></i> <span>Ramo</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip" data-f="cid"><i class="fas fa-location-dot"></i> <span>Município</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip" data-f="cert"><i class="fas fa-certificate"></i> <span>Certificado</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+            <button type="button" class="cli-chip{{ ' cli-atencao' if n_mudou }}" data-f="vg"><i class="fas fa-binoculars"></i> <span>Vigia de CNPJ</span> <i class="fas fa-chevron-down cli-chev"></i></button>
+        </div>
+        <button type="button" class="gf-limpar cli-limpar" id="cfLimpar" onclick="cfLimpar()" disabled><i class="fas fa-eraser"></i> Limpar</button>
     </div>
+    <div class="cli-pop" id="cfPop" hidden></div>
 
-    <!-- ── Barra de informação + ordenação ─────────────────────────────── -->
+    <!-- ── Barra de informação + ordenação + Cartões|Lista ─────────────── -->
     <div class="lst-infobar">
         <span class="lst-count" id="cfCont"></span>
-        <span class="cli-sort" role="group" aria-label="Ordem dos cartões">
+        <span class="cli-sort" role="group" aria-label="Ordem">
             Ordenar:
             <button type="button" class="cli-sortchip on" data-sort="num-asc" title="Número do cliente, do menor para o maior"><i class="fas fa-arrow-down-1-9"></i> Nº crescente</button>
             <button type="button" class="cli-sortchip" data-sort="num-desc" title="Número do cliente, do maior para o menor"><i class="fas fa-arrow-down-9-1"></i> Nº decrescente</button>
             <button type="button" class="cli-sortchip" data-sort="az" title="Razão social de A a Z"><i class="fas fa-arrow-down-a-z"></i> A–Z</button>
             <button type="button" class="cli-sortchip" data-sort="za" title="Razão social de Z a A"><i class="fas fa-arrow-down-z-a"></i> Z–A</button>
+            <span class="cli-vis" role="group" aria-label="Como mostrar">
+                <button type="button" class="on" data-v="cartoes" onclick="cfVista('cartoes')"><i class="fas fa-grip"></i> Cartões</button>
+                <button type="button" data-v="lista" onclick="cfVista('lista')"><i class="fas fa-list"></i> Lista</button>
+            </span>
         </span>
     </div>
 
-    <!-- ── Cartões em grade, como os de Grupos (10/10/2026, pedido do Anderson):
-         razão, CNPJ/CPF, IE, IM, grupo, município colorido, regime e ramos. -->
+    <!-- ── Cartões em grade (clientes + avulsos; o cartão é o mesmo de Avulsos) ── -->
     <div class="gc-grid" id="cfLista">
-        {% for cliente in clientes %}
-        {{ cartao_cliente(cliente) }}
-        {% endfor %}
+        {% for cliente in clientes %}{{ cartao_cliente(cliente) }}{% endfor %}
+        {% for cliente in avulsos %}{{ cartao_cliente(cliente, avulso=True) }}{% endfor %}
     </div>
-    <div class="gc-nada" id="cfVazio" {% if clientes %}hidden{% endif %}>
+
+    <!-- ── Vista em lista: a mesma informação dos cartões, uma linha por cadastro. As linhas são montadas pelo JS
+         a partir dos cartões na primeira vez que a pessoa clica em "Lista" (a página fica 1,2 MB mais leve). ── -->
+    <div class="tbl-card cli-tabela" id="cfTabela" hidden>
+        <div class="tbl-scroll tbl-solta">
+            <table class="tbl">
+                <thead><tr><th class="num">Nº</th><th>Cliente</th><th>Cidade</th><th>Regime</th><th>Grupo</th><th>Contato comercial</th><th>Certificado</th><th>Receita</th><th></th></tr></thead>
+                <tbody id="cfTbody"></tbody>
+            </table>
+        </div>
+        <div class="cli-tabela-pe"><i class="fas fa-circle-info"></i> A linha inteira abre a ficha. O Relatórios continua saindo com o que está na tela, nesta ordem.</div>
+    </div>
+
+    <div class="gc-nada" id="cfVazio" hidden>
         <i class="fas fa-users"></i>
-        <p>Nenhum cliente com os filtros escolhidos</p>
+        <p>Nenhum cadastro com a busca e os filtros escolhidos</p>
         <button type="button" class="gf-limpar" onclick="cfLimpar()"><i class="fas fa-eraser"></i> Limpar filtros</button>
+    </div>
+</div>
+
+{# ── Painel da vigia de CNPJ (centralizado) ─────────────────────────────────── #}
+<div class="vg-fundo" id="vgFundo" hidden onclick="vgFechar()"></div>
+<aside class="vg-painel" id="vgPainel" hidden role="dialog" aria-label="Vigia de CNPJ">
+    <header><b><i class="fas fa-binoculars"></i> Vigia de CNPJ</b>{% if receita_base %}<span>Dados da Receita de {{ receita_base }}</span>{% endif %}<button type="button" class="vg-x" onclick="vgFechar()" title="Fechar">×</button></header>
+    <div class="vg-corpo">
+        <div class="vg-duas">
+            <section class="vg-sec vg-amb" id="vgMudou">
+                <h4><i class="fas fa-bell"></i> Com mudança na Receita <b class="vg-n">{{ n_mudou }}</b></h4>
+                {% for v in vigias_mudou %}
+                <div class="vg-item" data-cnpj="{{ v.cnpj }}" data-cid="{{ v.cliente_id or '' }}">
+                    <b>{% if v.numero %}{{ v.numero }} · {% endif %}{{ v.nome }}</b>
+                    <small>Mudou: <b>{{ v.campos|join(', ') }}{% if v.n_campos > 4 %} e mais {{ v.n_campos - 4 }}{% endif %}</b> · a vigia achou em {{ v.mudou_em }}. Ninguém conferiu ainda.</small>
+                    <div class="vg-acoes">
+                        {% if v.cliente_id %}<a class="vg-btn vg-btn-amb" href="{{ url_for('clientes.detalhes', id=v.cliente_id) }}#receita"><i class="fas fa-arrow-right"></i> Abrir na ficha e aplicar</a>
+                        {% else %}<a class="vg-btn vg-btn-amb" href="{{ url_for('clientes.novo') }}"><i class="fas fa-arrow-right"></i> Abrir o cadastro novo</a>{% endif %}
+                        {% if pode_vigia %}<button type="button" class="vg-btn vg-btn-cinza" onclick="vgAcao(this, 'ignorar')">Ignorar</button>{% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+                <small class="vg-nada" {% if vigias_mudou %}hidden{% endif %}>Nenhuma mudança achada.</small>
+            </section>
+            <section class="vg-sec vg-ok" id="vgAtivas">
+                <h4><i class="fas fa-eye"></i> Sendo vigiadas <b class="vg-n">{{ n_vig }}</b></h4>
+                {% for v in vigias_ativas %}
+                <div class="vg-item" data-cnpj="{{ v.cnpj }}" data-cid="{{ v.cliente_id or '' }}">
+                    <b>{% if v.numero %}{{ v.numero }} · {% endif %}{{ v.nome }}</b>
+                    <small>Vigiando desde {{ v.desde }}{% if v.por %} ({{ v.por }}){% endif %} · {{ v.consultas }} consulta{{ '' if v.consultas == 1 else 's' }}, nada mudou{% if v.proxima %} · próxima {{ v.proxima }}{% endif %}{% if v.falhou %} · <span style="color:#b45309">a última consulta falhou, tenta de novo em 6 h</span>{% endif %}</small>
+                    <div class="vg-acoes">
+                        {% if v.cliente_id %}<a class="vg-btn vg-btn-verde" href="{{ url_for('clientes.detalhes', id=v.cliente_id) }}#receita"><i class="fas fa-arrow-right"></i> Abrir a ficha</a>
+                        {% else %}<span class="vg-btn vg-btn-cinza" style="cursor:default"><i class="fas fa-circle-info"></i> Cadastro ainda não salvo</span>{% endif %}
+                        {% if pode_vigia %}<button type="button" class="vg-btn vg-btn-cinza" onclick="vgAcao(this, 'cancelar')">Parar de vigiar</button>{% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+                <small class="vg-nada" {% if vigias_ativas %}hidden{% endif %}>Nenhuma empresa vigiada agora.</small>
+            </section>
+        </div>
+        <section class="vg-sec">
+            <h4><i class="fas fa-clock-rotate-left"></i> Já resolvidas <b class="vg-n" id="vgResN">{{ vigias_resolvidas.aplicadas + vigias_resolvidas.ignoradas }}</b></h4>
+            <small class="vg-cinza"><span id="vgResA">{{ vigias_resolvidas.aplicadas }}</span> aplicada{{ '' if vigias_resolvidas.aplicadas == 1 else 's' }} ao cadastro · <span id="vgResI">{{ vigias_resolvidas.ignoradas }}</span> ignorada{{ '' if vigias_resolvidas.ignoradas == 1 else 's' }} ou parada{{ '' if vigias_resolvidas.ignoradas == 1 else 's' }}. O detalhe fica no Histórico de cada empresa.</small>
+        </section>
+        <details class="vg-ajuda"{% if not n_vig and not n_mudou %} open{% endif %}>
+            <summary><i class="fas fa-circle-question"></i> Para que serve e como usar</summary>
+            <div class="vg-txt">
+                <p><b>Para que serve.</b> A Receita Federal atualiza os dados de CNPJ que o sistema consulta <b>uma vez por mês</b>{% if receita_base %} (os dados de hoje são de <b>{{ receita_base }}</b>){% endif %}.
+                Se a empresa mudou algo (nome, endereço, atividade, sócios, porte, situação) depois dessa data, a busca ainda traz o dado antigo. A vigia consulta por você, todo dia, até a mudança chegar.</p>
+                <p><b>Como usar.</b></p>
+                <ol>
+                    <li>Abra a ficha da empresa. No topo, na faixa <b>Receita Federal</b>, clique em <b>Vigiar mudanças</b>.</li>
+                    <li>Enquanto nada muda, a empresa fica aqui em <b>Sendo vigiadas</b>.</li>
+                    <li>Quando a Receita mudar, ela aparece <b>em amarelo</b> aqui, no sininho do topo da lista, no cartão e no topo da ficha.</li>
+                    <li>Na ficha, <b>Ver e aplicar</b> mostra o antes e o depois; você marca o que quer trazer e clica em <b>Salvar alterações</b>.</li>
+                </ol>
+                <p><b>Por que não troca sozinho?</b> O nome da empresa também está na pasta do Dropbox, nos documentos e nos contratos. Quem confere e aplica é sempre uma pessoa.</p>
+            </div>
+        </details>
+    </div>
+    <div class="vg-pe">A vigia consulta a cada 24 h e para sozinha quando acha mudança. Fonte: Receita Federal (dados abertos).</div>
+</aside>
+
+<!-- ── Modal: converter avulso em cliente (o mesmo da aba Avulsos) ─────── -->
+<div id="avModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:520px;">
+        <div class="modal-header">
+            <h3>Converter em Cliente</h3>
+            <button class="modal-close" onclick="avFechar()">&times;</button>
+        </div>
+        <form method="POST" id="avForm" action="">
+            <div class="modal-body">
+                <p style="margin-bottom:14px;">
+                    <strong id="avNome"></strong><br>
+                    <span class="lst-mono" id="avDoc" style="color:#6b7280;"></span>
+                </p>
+                <div class="form-group">
+                    <label>Número do cliente *</label>
+                    <input type="text" name="numero_cliente" id="avNumero" class="form-control" required maxlength="20" placeholder="ex: 102">
+                </div>
+                <div id="avOrigem" class="av-origem">
+                    <label class="av-aberta">
+                        <input type="checkbox" name="aberta_pela_casa" value="1" id="avAberta" onchange="avOrigemVer()">
+                        <span>Empresa aberta pela Qualicontax</span>
+                    </label>
+                    <div id="avContab">{{ campo_contab(None) }}</div>
+                </div>
+                <div class="av-modal-nota">
+                    <i class="fas fa-box-archive"></i>
+                    Ao converter, a pasta do Dropbox migra de <span class="lst-mono">AVULSO/{CNPJ}</span> para
+                    <span class="lst-mono">EMPRESAS/{nº - razão}</span> com <strong>tudo dentro</strong> — documentos, certificado, XMLs — e os
+                    caminhos guardados são reapontados. Nada é redigitado.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="avFechar()">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Converter</button>
+            </div>
+        </form>
     </div>
 </div>
 
 <style>
 /* hero/corpo vêm de identidade.css (.ef-hero / .ef-body — fonte única). */
+.cli-kpis-7 { grid-template-columns:repeat(7, minmax(0,1fr)); }
+.cli-kpi-vigia .cli-kpi-lbl b { color:#b45309; font-weight:800; }
+@media (max-width:1100px) { .cli-kpis-7 { grid-template-columns:repeat(4, minmax(0,1fr)); } }
+@media (max-width:600px)  { .cli-kpis-7 { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+
+/* Busca grande no topo verde */
+.cli-busca-wrap { margin-top:16px; }
+.cli-busca { display:flex; align-items:center; gap:12px; background:#fff; border-radius:14px; padding:0 16px; height:50px;
+             box-shadow:0 10px 26px rgba(0,0,0,.18); }
+.cli-busca > i { color:#16a34a; font-size:17px; }
+.cli-busca input { flex:1; border:0; outline:0; font:inherit; font-size:15px; color:#0f172a; background:transparent; min-width:0; }
+.cli-busca input::placeholder { color:#94a3b8; }
+.cli-busca input::-webkit-search-cancel-button { display:none; }
+.cli-busca-x { border:0; background:#f1f5f9; color:#64748b; width:26px; height:26px; border-radius:50%; cursor:pointer; font-size:12px; }
+.cli-busca-x:hover { background:#e2e8f0; color:#0f172a; }
+.cli-busca-x[hidden] { display:none; }
+.cli-busca-dica { font-size:11.5px; color:#7d968a; white-space:nowrap; }
+.cli-busca kbd { font:inherit; font-size:10.5px; border:1px solid #d7e3dc; border-radius:5px; padding:1px 5px; color:#0f3d2e; background:#f6fbf8; }
+
+/* Sino da vigia no topo */
+.cli-sino { position:relative; display:inline-flex; align-items:center; gap:8px; height:38px; padding:0 13px; border-radius:10px; border:1px solid rgba(255,255,255,.35);
+            background:rgba(255,255,255,.14); color:#fff; font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; }
+.cli-sino:hover { background:rgba(255,255,255,.24); }
+.cli-sino > i { font-size:14px; }
+.cli-sino-n { position:absolute; top:-7px; right:-7px; min-width:20px; height:20px; padding:0 6px; border-radius:99px; background:#f59e0b; color:#431407;
+              font-size:11.5px; font-weight:800; display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 2px #0f3d2e; }
+.cli-sino.quieto .cli-sino-n { display:none; }
+.cli-sino.quieto { opacity:.85; }
 
 /* Menu de relatórios (no hero verde) */
 .cli-exp { position:relative; }
 .cli-exp-chev { font-size:10px; margin-left:2px; opacity:.8; }
-/* fixed e preso ao <body>: dentro do hero ele ficava ATRÁS da fita de KPIs */
 .cli-exp-menu { position:fixed; z-index:1050; width:330px; max-width:calc(100vw - 32px); background:#fff;
                 border:1px solid #e3ece7; border-radius:14px; padding:8px; box-shadow:0 18px 40px rgba(15,61,46,.22); }
 .cli-exp-menu[hidden] { display:none; }
@@ -341,227 +335,277 @@
 .cli-exp-menu button small { display:block; font-size:11.5px; color:#64748b; line-height:1.3; }
 .cli-exp-sep { height:1px; background:#eef2f0; margin:4px 8px; }
 
-/* ── Barra de filtros: o MESMO desenho da tela de Grupos (grupos/index.html) ── */
-.gc-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+/* ── Barra de filtros numa linha só ── */
+.cli-tool { display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#fff; border:1px solid #e3ebe6; border-radius:14px; padding:10px 12px; margin-bottom:14px; }
 .gc-pills { display:flex; gap:6px; flex-wrap:wrap; }
-.gc-pill { border:1px solid #d7e3dc; background:#fff; color:#475569; border-radius:99px; padding:7px 14px;
-           font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; }
+.gc-pill { border:1px solid #d7e3dc; background:#fff; color:#475569; border-radius:9px; padding:6px 11px;
+           font-size:12.5px; font-weight:600; cursor:pointer; font-family:inherit; }
 .gc-pill b { margin-left:4px; color:#94a3b8; }
 .gc-pill b:empty { display:none; }
 .gc-pill.on { background:#0f3d2e; border-color:#0f3d2e; color:#fff; }
 .gc-pill.on b { color:#86efac; }
-.gc-sep { width:1px; height:26px; background:#d7e3dc; }
-.gc-pills-reg .gc-pill.on { color:#fff; }
-.gc-pr-lucro_real      { background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; }
-.gc-pr-lucro_presumido { background:#fff7ed; color:#c2410c; border-color:#fed7aa; }
-.gc-pr-simples         { background:#f0fdf4; color:#15803d; border-color:#bbf7d0; }
-.gc-pr-mei             { background:#fefce8; color:#a16207; border-color:#fde68a; }
-.gc-pr-pf              { background:#f5f3ff; color:#6d28d9; border-color:#ddd6fe; }
-.gc-pills-reg .gc-pill:not(.on) b { color:inherit; opacity:.65; }
-.gc-pills-reg .gc-pill:not(.on):hover { filter:brightness(.97); border-color:currentColor; }
-.gc-pr-lucro_real.on      { background:#1d4ed8; border-color:#1d4ed8; }
-.gc-pr-lucro_presumido.on { background:#c2410c; border-color:#c2410c; }
-.gc-pr-simples.on         { background:#15803d; border-color:#15803d; }
-.gc-pr-mei.on             { background:#a16207; border-color:#a16207; }
-.gc-pr-pf.on              { background:#6d28d9; border-color:#6d28d9; }
-.gc-pills-reg .gc-pill.on b { color:rgba(255,255,255,.8); }
-.gc-pill.gc-pill-zero { opacity:.45; }
-.gc-filtros-btn { margin-left:auto; display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px;
-                  border:1px solid #d7e3dc; background:#fff; color:#0f3d2e; border-radius:10px; font-size:13px;
-                  font-weight:700; cursor:pointer; font-family:inherit; transition:all .15s; }
-.gc-filtros-btn:hover { border-color:#86efac; background:#f6fbf8; }
-.gc-filtros-btn.on { background:#0f3d2e; border-color:#0f3d2e; color:#fff; }
-.gc-filtros-btn .gf-chev { font-size:10px; transition:transform .2s; }
-.gc-filtros-btn.on .gf-chev { transform:rotate(180deg); }
-.gf-n { display:none; min-width:18px; height:18px; padding:0 5px; border-radius:99px; background:#22c55e; color:#fff;
-        font-size:11px; line-height:18px; text-align:center; }
-.gf-painel { display:grid; grid-template-rows:0fr; transition:grid-template-rows .25s ease, margin .25s ease; margin-bottom:0; }
-.gf-painel.on { grid-template-rows:1fr; margin-bottom:14px; }
-.gf-painel-in { overflow:hidden; min-height:0; }
-.gf-painel.on .gf-painel-in { overflow:visible; }
-.gf-campos { display:grid; gap:14px; padding:16px 18px 6px;
-             background:linear-gradient(180deg,#ffffff,#f7fbf8); border:1px solid #e3ece7; border-bottom:none;
-             border-radius:14px 14px 0 0; }
-.gf-campo { min-width:0; }
-.gf-campo label { display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:#0f3d2e;
-                  letter-spacing:.3px; text-transform:uppercase; margin-bottom:6px; }
-.gf-campo label i { color:#16a34a; font-size:12px; }
-.gf-rodape { display:flex; align-items:center; gap:12px; padding:10px 18px 12px; background:#f7fbf8;
-             border:1px solid #e3ece7; border-top:1px dashed #e3ece7; border-radius:0 0 14px 14px; flex-wrap:wrap; }
-.gf-dica { flex:1; min-width:200px; font-size:12px; color:#7d968a; }
-.gf-dica i { margin-right:4px; }
+.cli-sit .gc-pill.av:not(.on) b { color:#92400e; }
+.cli-sit .gc-pill.acad:not(.on) b { color:#c2410c; }
+.cli-sep { width:1px; height:24px; background:#e3ebe6; margin:0 4px; }
+.cli-chips { display:flex; gap:6px; flex-wrap:wrap; }
+.cli-chip { display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 12px; border:1px solid #d7e3dc; background:#fff; border-radius:10px;
+            font:inherit; font-size:12.5px; font-weight:600; color:#334155; cursor:pointer; white-space:nowrap; max-width:280px; }
+.cli-chip > span { overflow:hidden; text-overflow:ellipsis; }
+.cli-chip > i:first-child { color:#16a34a; font-size:12px; }
+.cli-chip .cli-chev { font-size:9px; color:#94a3b8; margin-left:2px; }
+.cli-chip:hover { border-color:#86efac; background:#f6fbf8; }
+.cli-chip.on { background:#0f3d2e; border-color:#0f3d2e; color:#fff; } .cli-chip.on i { color:#86efac; }
+.cli-chip.cli-atencao:not(.on) { border-color:#fcd34d; background:#fffbeb; color:#78350f; } .cli-chip.cli-atencao:not(.on) > i:first-child { color:#d97706; }
+.cli-limpar { margin-left:auto; height:34px; } .cli-limpar[disabled] { opacity:.45; cursor:default; }
 .gf-limpar { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; border-radius:9px;
              border:1px solid #d7e3dc; background:#fff; color:#475569; font-size:12.5px; font-weight:700;
              cursor:pointer; font-family:inherit; }
-.gf-limpar:hover { border-color:#fca5a5; color:#b91c1c; background:#fef2f2; }
-.gf-campo .ts-wrapper { width:100%; }
-.gf-campo .ts-control { min-height:40px; border:1px solid #d7e3dc; border-radius:10px; padding:5px 10px;
-                        font-size:13.5px; background:#fff; box-shadow:none; }
-.gf-campo .ts-wrapper.focus .ts-control { border-color:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.14); }
-.gf-campo .ts-wrapper.multi .ts-control > div { background:#dcfce7 !important; color:#166534 !important; border:none !important;
-        background-image:none !important; text-shadow:none !important; box-shadow:none !important; border-radius:6px;
-        font-size:12px; font-weight:700; padding:2px 6px; margin:2px 4px 2px 0; }
-.gf-campo .ts-wrapper.plugin-remove_button .item .remove { border-left:1px solid rgba(0,0,0,.1) !important; padding:0 5px; }
-.ts-dropdown { font-size:13px; border:1px solid #d7e3dc; border-radius:10px; box-shadow:0 12px 28px rgba(15,23,42,.14); margin-top:4px; }
-.ts-dropdown .active { background:#ecfdf5; color:#0f3d2e; }
-.ts-dropdown .no-results { color:#94a3b8; }
-.ts-dropdown .optgroup-header { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#64748b; }
-.gf-opt { display:flex; align-items:center; gap:8px; }
-.gf-opt-t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.gf-opt-s { font-size:11.5px; color:#94a3b8; margin-left:4px; }
-.gf-opt-n { font-size:11px; font-weight:700; color:#15803d; background:#dcfce7; border-radius:99px; padding:0 7px; flex-shrink:0; }
+.gf-limpar:not([disabled]):hover { border-color:#fca5a5; color:#b91c1c; background:#fef2f2; }
 
-/* Só desta tela: linha de Segmento e 6 campos no painel */
-/* 15/10/2026 (Anderson: sem espaço em branco): cada filtro é uma caixinha
-   que CRESCE até a linha encher; quebram sozinhas quando a tela estreita. */
-.cli-filtros { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
-.cli-f-row { flex:1 1 auto; display:flex; flex-direction:column; gap:7px; min-width:0;
-             background:#fff; border:1px solid #e3ebe6; border-radius:12px; padding:10px 14px; }
-.cli-f-row .gc-pills { gap:5px; }
-.cli-filtros .gc-pill { border-radius:9px; padding:5px 10px; font-size:12.5px; }
-.cli-f-acao { flex:0 0 auto; display:flex; align-items:center; }
-.cli-f-grp { flex:1 1 280px; } .cli-f-grp .cli-seg-rot i { color:#16a34a; margin-right:3px; }
-.cli-f-grp .ts-control { min-height:36px; }
-.cli-f-acao .gc-filtros-btn { margin-left:0; height:100%; min-height:40px; }
-.cli-seg-rot { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#7d968a; }
-.cli-pills-seg .gc-pill { border-radius:10px; }
-.cli-pills-seg .gc-pill i { font-size:12px; margin-right:3px; color:#16a34a; }
-.cli-pills-seg .gc-pill.on i { color:#86efac; }
-.cli-pills-seg .cli-seg-sem:not(.on) { color:#b91c1c; border-color:#fecaca; background:#fef2f2; }
-.cli-pills-seg .cli-seg-sem i { color:#dc2626; }
-.cli-pills-seg .cli-seg-sem.on { background:#b91c1c; border-color:#b91c1c; }
-.cli-campos { grid-template-columns:2fr 1.4fr 1.4fr; }
+/* A listinha que abre embaixo do filtro */
+.cli-pop { position:fixed; z-index:1060; width:300px; max-width:calc(100vw - 24px); background:#fff; border:1px solid #d7e3dc; border-radius:12px;
+           box-shadow:0 18px 40px rgba(15,61,46,.22); padding:6px; display:flex; flex-direction:column; max-height:min(420px, 70vh); }
+.cli-pop[hidden] { display:none; }
+.cli-pop-busca { display:flex; align-items:center; gap:8px; padding:4px 8px 6px; border-bottom:1px solid #eef2f0; margin-bottom:4px; }
+.cli-pop-busca i { color:#94a3b8; font-size:12px; }
+.cli-pop-busca input { flex:1; border:0; outline:0; font:inherit; font-size:13px; min-width:0; }
+.cli-pop-lista { overflow:auto; display:flex; flex-direction:column; gap:1px; }
+.cli-op { display:flex; align-items:center; gap:9px; width:100%; text-align:left; font:inherit; font-size:13px; color:#334155; background:none; border:0;
+          border-radius:8px; padding:7px 9px; cursor:pointer; }
+.cli-op:hover { background:#f6fbf8; }
+.cli-op.on { background:#ecfdf5; color:#0f3d2e; font-weight:700; }
+.cli-op .cli-op-ck { width:16px; height:16px; border:1.5px solid #cbd5e1; border-radius:5px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:10px; color:#fff; }
+.cli-op.on .cli-op-ck { background:#16a34a; border-color:#16a34a; }
+.cli-op .cli-op-t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cli-op .cli-op-s { font-size:11px; color:#94a3b8; }
+.cli-op b { font-size:11px; font-weight:700; color:#15803d; background:#dcfce7; border-radius:99px; padding:0 7px; flex-shrink:0; }
+.cli-op.cli-op-zero { opacity:.5; }
+.cli-op.cli-op-zero b { background:#f1f5f9; color:#94a3b8; }
+.cli-op-sem { color:#b91c1c; } .cli-op-sem i { color:#dc2626; font-size:11px; }
+.cli-pop-nada { padding:10px; font-size:12.5px; color:#94a3b8; text-align:center; }
+.cli-pop-pe { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px 2px; border-top:1px solid #eef2f0; margin-top:4px; font-size:11.5px; color:#7d968a; }
+.cli-pop-pe button { border:0; background:none; font:inherit; font-size:12px; font-weight:700; color:#0f766e; cursor:pointer; }
 
-/* Ordenação */
-.cli-sort { font-size:11.5px; color:#7d968a; display:flex; align-items:center; gap:6px; }
+/* Ordenação + Cartões|Lista */
+.cli-sort { font-size:11.5px; color:#7d968a; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .cli-sortchip { border:1px solid #e3ece7; background:#fff; color:#5b7468; border-radius:99px;
                 padding:4px 11px; font-size:12px; font-weight:600; cursor:pointer; font-family:inherit; }
 .cli-sortchip:hover { border-color:#86efac; color:#15803d; }
 .cli-sortchip.on { background:#dcfce7; border-color:#86efac; color:#15803d; }
-.cli-sort-dim { opacity:.4; }
+.cli-vis { display:inline-flex; border:1px solid #e3ece7; border-radius:99px; overflow:hidden; margin-left:10px; }
+.cli-vis button { border:0; background:#fff; color:#5b7468; font:inherit; font-size:12px; font-weight:600; padding:5px 12px; cursor:pointer; display:inline-flex; gap:6px; align-items:center; }
+.cli-vis button.on { background:#0f3d2e; color:#fff; }
 
-@media (max-width:900px) {
-    .cli-campos { grid-template-columns:1fr 1fr; }
-}
-/* ── MOBILE: uma coluna de cartões; a ordem quebra linha ───────────── */
+/* Tabela */
+.cli-tabela { margin-top:2px; }
+.cli-tabela[hidden], #cfLista[hidden] { display:none; }
+.cli-tabela .tbl tbody tr { cursor:pointer; }
+.cli-tabela .tbl tbody tr.cf-fora { display:none; }
+.cli-tabela .tbl tbody tr:focus-visible td { background:#ecfdf5; }
+.cli-tabela .gc-tag, .cli-tabela .gc-cid { font-size:11px; white-space:nowrap; }
+.cli-tl-etqs { display:inline-flex; gap:4px; margin-left:6px; vertical-align:middle; }
+.cli-tl-email { overflow-wrap:anywhere; }
+.cli-etq-av { background:#fef3c7; color:#92400e; border:1px solid #fcd34d; }
+.cli-etq-off { background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0; }
+.cli-cert { display:inline-flex; align-items:center; gap:6px; font-weight:700; font-size:12px; }
+.cli-cert::before { content:''; width:8px; height:8px; border-radius:50%; background:currentColor; }
+.cli-cert-ok { color:#15803d; } .cli-cert-laranja { color:#b45309; } .cli-cert-vencido { color:#b91c1c; } .cli-cert-sem_data { color:#94a3b8; }
+.cli-tabela-pe { padding:10px 14px; font-size:12px; color:#7d968a; border-top:1px dashed #e3ece7; }
+.cli-tabela-pe i { margin-right:4px; }
+
+/* Painel da vigia (centralizado) */
+.vg-fundo { position:fixed; inset:0; background:rgba(15,61,46,.28); z-index:1200; }
+.vg-fundo[hidden], .vg-painel[hidden] { display:none; }
+.vg-painel { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(900px, 94vw); max-height:90vh; background:#fff; z-index:1201;
+             border-radius:18px; overflow:hidden; box-shadow:0 30px 80px rgba(15,61,46,.35); display:flex; flex-direction:column; font-size:13px; }
+.vg-painel header { display:flex; align-items:center; gap:10px; padding:16px 20px; background:linear-gradient(135deg,#0f3d2e,#16a34a); color:#fff; }
+.vg-painel header b { font-size:15px; display:flex; align-items:center; gap:8px; }
+.vg-painel header span { font-size:11.5px; opacity:.85; margin-left:auto; }
+.vg-x { border:0; background:rgba(255,255,255,.18); color:#fff; width:30px; height:30px; border-radius:8px; font-size:18px; cursor:pointer; margin-left:8px; }
+.vg-corpo { flex:1; overflow:auto; padding:14px 18px 18px; display:flex; flex-direction:column; gap:12px; }
+.vg-duas { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.vg-sec { border:1px solid #e3ece7; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+.vg-sec h4 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:#7d968a; display:flex; align-items:center; gap:7px; }
+.vg-sec h4 b { margin-left:auto; background:#f1f5f9; color:#334155; border-radius:99px; padding:1px 8px; font-size:11.5px; }
+.vg-amb { background:#fffbeb; border-color:#fcd34d; } .vg-amb h4 { color:#92400e; } .vg-amb h4 b { background:#fde68a; color:#78350f; }
+.vg-ok { background:#f0fdf4; border-color:#bbf7d0; } .vg-ok h4 { color:#166534; } .vg-ok h4 b { background:#dcfce7; color:#166534; }
+.vg-item { background:#fff; border:1px solid #e3ece7; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:4px; }
+.vg-item > b { color:#0f3d2e; } .vg-item small { color:#64748b; font-size:12px; line-height:1.45; }
+.vg-acoes { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+.vg-btn { display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 12px; border-radius:9px; font-size:12px; font-weight:700;
+          cursor:pointer; text-decoration:none; font-family:inherit; border:1px solid transparent; white-space:nowrap; }
+.vg-btn-amb { background:#b45309; color:#fff; } .vg-btn-amb:hover { background:#92400e; color:#fff; }
+.vg-btn-verde { background:#0f3d2e; color:#fff; } .vg-btn-verde:hover { background:#14532d; color:#fff; }
+.vg-btn-cinza { background:#fff; border-color:#cbd5e1; color:#334155; } .vg-btn-cinza:hover { background:#f8fafc; }
+.vg-btn[disabled] { opacity:.6; cursor:default; }
+.vg-nada, .vg-cinza { color:#64748b; font-size:12.5px; }
+.vg-nada[hidden] { display:none; }
+.vg-ajuda summary { cursor:pointer; color:#0f766e; font-weight:700; list-style:none; display:flex; gap:7px; align-items:center; }
+.vg-ajuda summary::-webkit-details-marker { display:none; }
+.vg-txt { margin-top:8px; color:#334155; line-height:1.55; } .vg-txt ol { padding-left:20px; margin:4px 0; } .vg-txt p { margin:0 0 6px; }
+.vg-pe { padding:10px 18px; border-top:1px solid #e3ece7; font-size:11.5px; color:#7d968a; }
+
+/* Converter avulso (o mesmo da aba Avulsos) */
+.av-origem { margin:4px 0 14px; padding:12px 14px; border:1px solid #e3ece7; border-radius:12px; background:#f7fbf8; }
+.av-aberta { display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; color:#0f3d2e; margin-bottom:10px; cursor:pointer; }
+.av-aberta input { width:16px; height:16px; accent-color:#16a34a; }
+#avModal .modal-content { overflow:visible; }
+.av-modal-nota { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:12px 14px; font-size:12.5px; color:#166534; line-height:1.5; }
+
 @media (max-width:720px) {
     .gc-grid { grid-template-columns:1fr; }
     .lst-infobar { flex-wrap:wrap; gap:8px; }
-    .cli-sort { flex-wrap:wrap; }
+    .cli-busca { height:46px; } .cli-busca-dica { display:none; }
+    .cli-sep { display:none; }
+    .cli-sit { flex-basis:100%; }
+    .cli-limpar { margin-left:0; }
+    .cli-vis { margin-left:0; }
+    .vg-duas { grid-template-columns:1fr; }
+    .vg-painel { width:100vw; max-height:100vh; height:100vh; border-radius:0; top:0; left:0; transform:none; }
+    .vg-painel header span { display:none; }
 }
 @media (max-width:600px) {
     .ef-hero-head { flex-direction:column; align-items:flex-start; }
     .ef-hero-title { font-size:21px; }
-    .cli-campos { grid-template-columns:1fr; }
-    .gc-sep { display:none; }
-    .cli-f-row, .cli-f-acao { flex-basis:100%; }
-    .cli-f-acao .gc-filtros-btn { width:100%; justify-content:center; }
+    .cli-sino { height:34px; }
 }
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/js/tom-select.complete.min.js"></script>
 <script>
 function confirmDelete(form) {
     var name = form.getAttribute('data-name') || 'este cliente';
     return confirm('Excluir o cliente ' + name + '?');
 }
 
-// ── Filtros (10/10/2026) — o mesmo comportamento da tela de Grupos ───────
-// Situação, Regime e Segmento: botões (um de cada vez). Razão social, Grupo,
-// Ramo, Município, Estado e Certificado: painel Filtros (vários de cada vez).
-// Cada lugar mostra só o que existe com os outros filtros, contando clientes.
+// ── Catálogos para os filtros ────────────────────────────────────────────
 var CF_GRUPO_NOME = { {% for g in grupos or [] %}"{{ g.id }}": {{ g.nome|tojson }}{{ ',' if not loop.last }}{% endfor %} };
 var CF_RAMO = { {% for r in ramos_atividade or [] %}"{{ r.id }}": {n: {{ r.nome|tojson }}, s: {{ (r.segmento or ('PF' if r.tipo_pessoa == 'PF' else ''))|tojson }}}{{ ',' if not loop.last }}{% endfor %} };
 var CF_SEG_ROT = {COMERCIO: 'Comércio', SERVICOS: 'Prestação de Serviços', LOCACAO: 'Locação', INDUSTRIA: 'Indústria', PF: 'Pessoa física', '': 'Sem segmento'};
-var CF_CERT_ROT = {ok: 'Válido', laranja: 'Vence em 30 dias', vencido: 'Vencido', sem_data: 'Sem certificado'};
-var CF_CERT_ORD = {ok: 1, laranja: 2, vencido: 3, sem_data: 4};
-var CF = [], CF_TS = {}, cfSit = '', cfReg = '', cfSeg = '', cfOri = '', cfNat = '', cfMexendo = false, CF_CHAVE = 'qcx_clientes_filtros';
-var cfOrdem = 'num-asc';
+var CF_ROT = {
+    reg: {{ REG_ROT|tojson }},
+    nat: { {% for v, rot in nat_familias or [] %}{{ v|tojson }}: {{ rot|tojson }}, {% endfor %}'-': 'Sem informação'},
+    seg: {COMERCIO: 'Comércio', SERVICOS: 'Prestação de Serviços', LOCACAO: 'Locação', INDUSTRIA: 'Indústria', '-': 'Sem ramo'},
+    ori: {casa: 'Aberta pela Qualicontax', anterior: 'Veio de outro escritório', sem: 'Sem origem'},
+    cert: {{ CERT_ROT|tojson }},
+    vg: {mudou: 'Receita mudou', vigiando: 'Sendo vigiada', sem: 'Sem vigia'}
+};
+var CF_TIT = {reg: 'Regime', nat: 'Tipo jurídico', seg: 'Segmento', ori: 'Origem', grp: 'Grupo', ramo: 'Ramo', cid: 'Município', cert: 'Certificado', vg: 'Vigia de CNPJ'};
+var CF_ORDEM_FIXA = {reg: ['lucro_real', 'lucro_presumido', 'simples', 'mei', 'pf'], cert: ['ok', 'laranja', 'vencido', 'sem_data'], vg: ['mudou', 'vigiando', 'sem'],
+                     ori: ['casa', 'anterior', 'sem'], seg: ['COMERCIO', 'SERVICOS', 'LOCACAO', 'INDUSTRIA', '-'], nat: Object.keys(CF_ROT.nat)};
+var CF_SEM = {nat: '-', seg: '-', ori: 'sem', vg: 'sem', cert: 'sem_data'};   // a opção "falta" fica em vermelho
+var CF = [], CF_POR_ID = {}, CF_CHAVE = 'qcx_clientes_filtros';
+var cfSit = 'todos', cfQ = '', cfOrdem = 'num-asc', cfVistaAtual = 'cartoes';
+var cfF = {reg: [], nat: [], seg: [], ori: [], grp: [], ramo: [], cid: [], cert: [], vg: []};
 function cfSemAcento(s) { return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
-document.querySelectorAll('#cfLista .cli-card').forEach(function (row) {
-    var d = row.dataset, local = d.local || '';
-    CF.push({row: row, id: d.id, num: d.num, nome: d.nome, doc: d.doc, email: d.email, sit: d.sit, reg: d.reg,
-             segs: d.segs ? d.segs.split(',') : [], ramos: d.ramos ? d.ramos.split(',') : [],
-             grupos: d.grupos ? d.grupos.split(',') : [], cert: d.cert || 'sem_data',
-             cid: cfSemAcento(local), cidRot: local, uf: local ? local.split('/').pop() : '', origem: d.origem || '', nat: d.nat || ''});
-});
-function cfVal(k) { return CF_TS[k] ? CF_TS[k].getValue() : []; }
-function cfTem(lista, escolhidos) { return escolhidos.some(function (v) { return lista.indexOf(v) >= 0; }); }
+function cfEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+(function () {
+    document.querySelectorAll('#cfLista .cli-card').forEach(function (row) {
+        var d = row.dataset, local = d.local || '';
+        var e = {row: row, tr: null, id: d.id, num: d.num, nome: d.nome, doc: d.doc || '', docDig: (d.doc || '').replace(/\D/g, ''),
+                 email: d.email || '', cel: d.cel || '', sit: d.sit, reg: d.reg, tipo: d.tipo || 'cliente', acad: !!d.acad, vigia: d.vigia || 'sem',
+                 segs: d.segs ? d.segs.split(',') : [], ramos: d.ramos ? d.ramos.split(',') : [], grupos: d.grupos ? d.grupos.split(',') : [],
+                 grupoNome: d.grupoNome || '', cert: d.cert || 'sem_data', cid: cfSemAcento(local), cidRot: local,
+                 uf: local ? local.split('/').pop() : '', origem: d.origem || '', nat: d.nat || ''};
+        e.busca = cfSemAcento([e.nome, e.num, e.doc, e.docDig, e.cidRot, e.email, e.grupoNome, e.cel].join(' '));
+        CF.push(e); CF_POR_ID[e.id] = e;
+    });
+})();
+function cfPassaSit(e, s) {
+    s = s || cfSit;
+    if (s === 'todos') return true;
+    if (s === 'cliente') return e.tipo === 'cliente';
+    if (s === 'ativo') return e.tipo === 'cliente' && e.sit === 'ATIVO';
+    if (s === 'inativo') return e.tipo === 'cliente' && e.sit !== 'ATIVO';
+    if (s === 'avulso') return e.tipo === 'avulso';
+    if (s === 'acad') return e.acad;
+    return true;
+}
+function cfPassaBusca(e) {
+    if (!cfQ) return true;
+    var partes = cfQ.split(/\s+/).filter(Boolean);
+    for (var i = 0; i < partes.length; i++) {
+        var p = partes[i], dig = p.replace(/\D/g, '');
+        if (e.busca.indexOf(p) >= 0) continue;
+        if (dig && dig === p && e.docDig.indexOf(dig) >= 0) continue;
+        return false;
+    }
+    return true;
+}
+function cfValor(e, k) {
+    if (k === 'reg') return [e.reg];
+    if (k === 'nat') return [e.nat];
+    if (k === 'seg') return e.ramos.length ? e.segs : ['-'];
+    if (k === 'ori') return [e.origem];
+    if (k === 'grp') return e.grupos;
+    if (k === 'ramo') return e.ramos;
+    if (k === 'cid') return e.cid ? [e.cid] : [];
+    if (k === 'cert') return [e.cert];
+    if (k === 'vg') return [e.vigia];
+    return [];
+}
 function cfAtende(e, menos) {
-    if (menos !== 'sit' && cfSit && e.sit !== cfSit) return false;
-    if (menos !== 'reg' && cfReg && e.reg !== cfReg) return false;
-    if (menos !== 'seg' && cfSeg && (cfSeg === '-' ? e.ramos.length : e.segs.indexOf(cfSeg) < 0)) return false;
-    if (menos !== 'ori' && cfOri && e.origem !== cfOri) return false;
-    if (menos !== 'nat' && cfNat && e.nat !== cfNat) return false;
-    var v;
-    if (menos !== 'emp' && (v = cfVal('emp')).length && v.indexOf(e.id) < 0) return false;
-    if (menos !== 'grp' && (v = cfVal('grp')).length && !cfTem(e.grupos, v)) return false;
-    if (menos !== 'ramo' && (v = cfVal('ramo')).length && !cfTem(e.ramos, v)) return false;
-    if (menos !== 'cid' && (v = cfVal('cid')).length && v.indexOf(e.cid) < 0) return false;
-    if (menos !== 'uf' && (v = cfVal('uf')).length && v.indexOf(e.uf) < 0) return false;
-    if (menos !== 'cert' && (v = cfVal('cert')).length && v.indexOf(e.cert) < 0) return false;
+    if (menos !== 'sit' && !cfPassaSit(e)) return false;
+    if (!cfPassaBusca(e)) return false;
+    for (var k in cfF) {
+        if (k === menos || !cfF[k].length) continue;
+        var vs = cfValor(e, k), ok = false;
+        for (var i = 0; i < vs.length; i++) if (cfF[k].indexOf(vs[i]) >= 0) { ok = true; break; }
+        if (!ok) return false;
+    }
     return true;
 }
 function cfOpcoes(k) {
     var m = {};
     function soma(v, t, extra) {
+        if (v === '' || v == null) return;
         if (!m[v]) { m[v] = {value: v, text: t, n: 0}; for (var x in extra) m[v][x] = extra[x]; }
         m[v].n++;
     }
     CF.forEach(function (e) {
         if (!cfAtende(e, k)) return;
-        if (k === 'emp') soma(e.id, (e.num ? e.num + ' · ' : '') + e.nome,
-                              {s: e.doc, ord: /^\d+$/.test(e.num) ? parseInt(e.num, 10) : 1e9,
-                               busca: e.nome + ' ' + e.num + ' ' + e.doc.replace(/\D/g, '') + ' ' + e.email});
-        else if (k === 'grp') e.grupos.forEach(function (g) { if (CF_GRUPO_NOME[g]) soma(g, CF_GRUPO_NOME[g]); });
-        else if (k === 'ramo') e.ramos.forEach(function (r) { if (CF_RAMO[r]) soma(r, CF_RAMO[r].n, {grupo: CF_RAMO[r].s || ''}); });
-        else if (k === 'cid') { if (e.cid) soma(e.cid, e.cidRot); }
-        else if (k === 'uf') { if (e.uf) soma(e.uf, e.uf); }
-        else soma(e.cert, CF_CERT_ROT[e.cert] || e.cert, {ord: CF_CERT_ORD[e.cert] || 9});
-    });
-    return Object.keys(m).map(function (v) { return m[v]; });
-}
-function cfContarBotoes() {
-    [['#cfSitPills', 'sit', function (e, v) { return e.sit === v; }, function () { return cfSit; }],
-     ['#cfRegPills', 'reg', function (e, v) { return e.reg === v; }, function () { return cfReg; }],
-     ['#cfSegPills', 'seg', function (e, v) { return v === '-' ? !e.ramos.length : e.segs.indexOf(v) >= 0; }, function () { return cfSeg; }],
-     ['#cfOriPills', 'ori', function (e, v) { return e.origem === v; }, function () { return cfOri; }],
-     ['#cfNatPills', 'nat', function (e, v) { return e.nat === v; }, function () { return cfNat; }]
-    ].forEach(function (p) {
-        var atual = p[3]();
-        document.querySelectorAll(p[0] + ' .gc-pill').forEach(function (b) {
-            var v = b.dataset.v, cont = b.querySelector('b');
-            var n = CF.filter(function (e) { return cfAtende(e, p[1]) && (!v || p[2](e, v)); }).length;
-            if (cont) cont.textContent = n;
-            b.classList.toggle('on', v === atual);
-            if (v && p[1] !== 'sit') {
-                b.classList.toggle('gc-pill-zero', !n && v !== atual);
-                if (p[1] === 'reg' || p[1] === 'nat') b.hidden = !n && v !== atual && !CF.some(function (e) { return p[2](e, v); });
-            }
+        cfValor(e, k).forEach(function (v) {
+            if (k === 'grp') { if (CF_GRUPO_NOME[v]) soma(v, CF_GRUPO_NOME[v]); }
+            else if (k === 'ramo') { if (CF_RAMO[v]) soma(v, CF_RAMO[v].n, {s: CF_SEG_ROT[CF_RAMO[v].s || ''] || ''}); }
+            else if (k === 'cid') soma(v, e.cidRot);
+            else soma(v, (CF_ROT[k] || {})[v] || v);
         });
     });
-    var c = cfVal('cert');
-    document.querySelector('.cli-kpi[data-kpi="ativos"]').classList.toggle('on', cfSit === 'ATIVO');
-    document.querySelector('.cli-kpi[data-kpi="inativos"]').classList.toggle('on', cfSit === 'INATIVO');
+    // o que está escolhido aparece mesmo com zero (para poder desmarcar)
+    cfF[k].forEach(function (v) {
+        if (!m[v]) m[v] = {value: v, text: (CF_ROT[k] || {})[v] || CF_GRUPO_NOME[v] || (CF_RAMO[v] || {}).n || (k === 'cid' ? cfRotCidade(v) : v), n: 0};
+    });
+    var lista = Object.keys(m).map(function (v) { return m[v]; });
+    if (CF_ORDEM_FIXA[k]) { var o = CF_ORDEM_FIXA[k]; lista.sort(function (a, b) { return o.indexOf(a.value) - o.indexOf(b.value); }); }
+    else lista.sort(function (a, b) { return a.text.localeCompare(b.text, 'pt-BR'); });
+    return lista;
+}
+function cfRotCidade(v) { var e = CF.filter(function (x) { return x.cid === v; })[0]; return e ? e.cidRot : v; }
+function cfRotulo(k, v) { return (CF_ROT[k] || {})[v] || CF_GRUPO_NOME[v] || (CF_RAMO[v] || {}).n || (k === 'cid' ? cfRotCidade(v) : v); }
+function cfContarBotoes() {
+    document.querySelectorAll('#cfSit .gc-pill').forEach(function (b) {
+        var s = b.dataset.s, n = CF.filter(function (e) { return cfAtende(e, 'sit') && cfPassaSit(e, s); }).length;
+        b.querySelector('b').textContent = n;
+        b.classList.toggle('on', s === cfSit);
+    });
+    var c = cfF.cert;
+    document.querySelector('.cli-kpi[data-kpi="ativos"]').classList.toggle('on', cfSit === 'ativo');
+    document.querySelector('.cli-kpi[data-kpi="inativos"]').classList.toggle('on', cfSit === 'inativo');
     document.querySelector('.cli-kpi[data-kpi="cert"]').classList.toggle('on', c.length === 2 && c.indexOf('ok') >= 0 && c.indexOf('laranja') >= 0);
     document.querySelector('.cli-kpi[data-kpi="vencendo"]').classList.toggle('on', c.length === 1 && c[0] === 'laranja');
     document.querySelector('.cli-kpi[data-kpi="vencido"]').classList.toggle('on', c.length === 1 && c[0] === 'vencido');
     document.querySelector('.cli-kpi[data-kpi="sem"]').classList.toggle('on', c.length === 1 && c[0] === 'sem_data');
-}
-function cfRecarregarOpcoes() {
-    cfMexendo = true;
-    Object.keys(CF_TS).forEach(function (k) {
-        var ts = CF_TS[k], sel = ts.getValue();
-        ts.clearOptions(function (o) { return sel.indexOf(o.value) >= 0; });
-        cfOpcoes(k).forEach(function (o) { if (ts.options[o.value]) ts.updateOption(o.value, o); else ts.addOption(o); });
-        ts.refreshOptions(false);
+    document.querySelectorAll('#cfChips .cli-chip').forEach(function (ch) {
+        var k = ch.dataset.f, v = cfF[k], sp = ch.querySelector('span');
+        ch.classList.toggle('on', v.length > 0);
+        if (!v.length) sp.textContent = CF_TIT[k];
+        else if (v.length === 1) sp.textContent = CF_TIT[k] + ': ' + cfRotulo(k, v[0]);
+        else sp.textContent = CF_TIT[k] + ': ' + v.length + ' escolhidos';
     });
-    cfMexendo = false;
+    var algum = cfSit !== 'todos' || cfQ || Object.keys(cfF).some(function (k) { return cfF[k].length; });
+    document.getElementById('cfLimpar').disabled = !algum;
 }
 function cfSalvar() {
-    var st = {sit: cfSit, reg: cfReg, seg: cfSeg, ori: cfOri, nat: cfNat, ordem: cfOrdem,
-              aberto: document.getElementById('cfPainel').classList.contains('on')};
-    Object.keys(CF_TS).forEach(function (k) { st[k] = cfVal(k); });
+    var st = {sit: cfSit, q: document.getElementById('cfBusca').value, ordem: cfOrdem, vista: cfVistaAtual, f: cfF};
     try { sessionStorage.setItem(CF_CHAVE, JSON.stringify(st)); } catch (e) {}
 }
 function cfAplicar() {
@@ -569,82 +613,169 @@ function cfAplicar() {
     CF.forEach(function (e) {
         var ok = cfAtende(e);
         e.row.classList.toggle('cf-fora', !ok);
+        if (e.tr) e.tr.classList.toggle('cf-fora', !ok);
         if (ok) n++;
     });
     var cont = document.getElementById('cfCont');
     cont.innerHTML = n === CF.length
-        ? 'Mostrando <strong>' + n + '</strong> cliente' + (n === 1 ? '' : 's')
-        : 'Mostrando <strong>' + n + '</strong> de <strong>' + CF.length + '</strong> clientes';
+        ? 'Mostrando <strong>' + n + '</strong> cadastro' + (n === 1 ? '' : 's') + ' <small style="color:#94a3b8">(clientes, avulsos e a cadastrar)</small>'
+        : 'Mostrando <strong>' + n + '</strong> de <strong>' + CF.length + '</strong> cadastros';
     document.getElementById('cfVazio').hidden = n > 0;
-    var nCampos = Object.keys(CF_TS).filter(function (k) { return k !== 'grp' && cfVal(k).length; }).length;   // o Grupo fica à vista
-    var badge = document.getElementById('cfN');
-    badge.textContent = nCampos; badge.style.display = nCampos ? 'inline-block' : 'none';
+    document.getElementById('cfBuscaX').hidden = !cfQ;
     cfContarBotoes();
-    cfRecarregarOpcoes();
+    if (!document.getElementById('cfPop').hidden) cfPopDesenhar();
     cfSalvar();
+    return n;
 }
 function cfLimpar() {
-    cfMexendo = true;
-    Object.keys(CF_TS).forEach(function (k) { CF_TS[k].clear(true); });
-    cfMexendo = false;
-    cfSit = ''; cfReg = ''; cfSeg = ''; cfOri = ''; cfNat = '';
+    for (var k in cfF) cfF[k] = [];
+    cfSit = 'todos'; cfQ = '';
+    document.getElementById('cfBusca').value = '';
+    cfPopFechar();
     cfAplicar();
 }
-function cfToggle(abrir) {
-    var p = document.getElementById('cfPainel'), b = document.getElementById('cfBtn');
-    var on = typeof abrir === 'boolean' ? abrir : !p.classList.contains('on');
-    p.classList.toggle('on', on); b.classList.toggle('on', on);
-    p.setAttribute('aria-hidden', on ? 'false' : 'true'); b.setAttribute('aria-expanded', on ? 'true' : 'false');
-    cfSalvar();
+// Situação (um por vez)
+document.querySelectorAll('#cfSit .gc-pill').forEach(function (b) {
+    b.addEventListener('click', function () { cfSit = b.dataset.s; cfAplicar(); });
+});
+// Busca grande: filtra enquanto digita; Enter abre a ficha quando sobra uma só
+(function () {
+    var inp = document.getElementById('cfBusca'), t = null;
+    inp.addEventListener('input', function () {
+        clearTimeout(t);
+        t = setTimeout(function () { cfQ = cfSemAcento(inp.value.trim()); cfAplicar(); }, 120);
+    });
+    inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') { inp.value = ''; cfQ = ''; cfAplicar(); return; }
+        if (ev.key !== 'Enter') return;
+        clearTimeout(t); cfQ = cfSemAcento(inp.value.trim());
+        var n = cfAplicar();
+        if (n === 1) { var e = CF.filter(function (x) { return !x.row.classList.contains('cf-fora'); })[0]; if (e) window.location.href = e.row.dataset.openUrl; }
+    });
+    document.getElementById('cfBuscaX').addEventListener('click', function () { inp.value = ''; cfQ = ''; cfAplicar(); inp.focus(); });
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === '/' && !ev.target.closest('input, textarea, select')) { ev.preventDefault(); inp.focus(); }
+    });
+})();
+// ── Listinha de cada filtro ─────────────────────────────────────────────
+var cfPopK = null, cfPopQ = '';
+function cfPopFechar() { var p = document.getElementById('cfPop'); p.hidden = true; cfPopK = null; cfPopQ = ''; }
+function cfPopAbrir(chip) {
+    var k = chip.dataset.f;
+    if (cfPopK === k) { cfPopFechar(); return; }
+    cfPopK = k; cfPopQ = '';
+    var p = document.getElementById('cfPop'); p.hidden = false;
+    cfPopDesenhar();
+    var r = chip.getBoundingClientRect(), w = p.offsetWidth;
+    p.style.top = (r.bottom + 6) + 'px';
+    p.style.left = Math.max(12, Math.min(r.left, window.innerWidth - w - 12)) + 'px';
+    var b = p.querySelector('.cli-pop-busca input'); if (b && window.innerWidth > 720) b.focus();
 }
-// Ordem: Nº crescente/decrescente e razão social A-Z/Z-A (reordena os cartões)
+function cfPopDesenhar() {
+    var p = document.getElementById('cfPop'), k = cfPopK; if (!k) return;
+    var ops = cfOpcoes(k), muitos = ops.length > 8 || k === 'cid' || k === 'grp' || k === 'ramo';
+    var q = cfSemAcento(cfPopQ);
+    var h = '';
+    if (muitos) h += '<div class="cli-pop-busca"><i class="fas fa-magnifying-glass"></i><input type="text" placeholder="Buscar em ' + cfEsc(CF_TIT[k]) + '…" value="' + cfEsc(cfPopQ) + '"></div>';
+    h += '<div class="cli-pop-lista">';
+    var vis = 0;
+    ops.forEach(function (o) {
+        if (q && cfSemAcento(o.text + ' ' + (o.s || '')).indexOf(q) < 0) return;
+        vis++;
+        var on = cfF[k].indexOf(o.value) >= 0, sem = CF_SEM[k] === o.value;
+        h += '<button type="button" class="cli-op' + (on ? ' on' : '') + (!o.n ? ' cli-op-zero' : '') + (sem ? ' cli-op-sem' : '') + '" data-v="' + cfEsc(o.value) + '">'
+           + '<span class="cli-op-ck">' + (on ? '<i class="fas fa-check"></i>' : '') + '</span>'
+           + '<span class="cli-op-t">' + (sem ? '<i class="fas fa-circle-exclamation"></i> ' : '') + cfEsc(o.text) + (o.s ? ' <span class="cli-op-s">' + cfEsc(o.s) + '</span>' : '') + '</span><b>' + o.n + '</b></button>';
+    });
+    if (!vis) h += '<div class="cli-pop-nada">Nada com os outros filtros</div>';
+    h += '</div><div class="cli-pop-pe"><span>Pode marcar mais de um</span>' + (cfF[k].length ? '<button type="button" data-ac="limpar">Limpar ' + cfEsc(CF_TIT[k]) + '</button>' : '') + '</div>';
+    p.innerHTML = h;
+    var b = p.querySelector('.cli-pop-busca input');
+    if (b) {
+        b.addEventListener('input', function () { cfPopQ = b.value; var pos = b.selectionStart; cfPopDesenhar(); var nb = p.querySelector('.cli-pop-busca input'); if (nb) { nb.focus(); nb.setSelectionRange(pos, pos); } });
+    }
+}
+document.getElementById('cfPop').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b || !cfPopK) return;
+    if (b.dataset.ac === 'limpar') { cfF[cfPopK] = []; cfAplicar(); return; }
+    var v = b.dataset.v, arr = cfF[cfPopK], i = arr.indexOf(v);
+    if (i >= 0) arr.splice(i, 1); else arr.push(v);
+    cfAplicar();
+});
+document.querySelectorAll('#cfChips .cli-chip').forEach(function (ch) {
+    ch.addEventListener('click', function (ev) { ev.stopPropagation(); cfPopAbrir(ch); });
+});
+document.addEventListener('click', function (ev) {
+    var p = document.getElementById('cfPop');
+    if (!p.hidden && !p.contains(ev.target) && !ev.target.closest('.cli-chip')) cfPopFechar();
+});
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { cfPopFechar(); vgFechar(); } });
+window.addEventListener('resize', cfPopFechar);
+window.addEventListener('scroll', function () { if (!document.getElementById('cfPop').hidden) cfPopFechar(); }, {passive: true});
+// Ordem: Nº crescente/decrescente e razão social A-Z/Z-A (reordena cartões e linhas)
 function cfOrdenar(modo) {
     if (['num-asc', 'num-desc', 'az', 'za'].indexOf(modo) < 0) modo = 'num-asc';
     cfOrdem = modo;
-    var lista = document.getElementById('cfLista');
+    var lista = document.getElementById('cfLista'), tb = document.getElementById('cfTbody');
     function numero(e) { return /^\d+$/.test(e.num) ? parseInt(e.num, 10) : null; }
     // A-Z pela primeira LETRA: MEI começa com o CNPJ ("49.367.526 LUIZ...") e há nome com aspas
     function letra(e) { return e.nome.replace(/^[^A-Za-zÀ-ÿ]+/, ''); }
     CF.slice().sort(function (a, b) {
         if (modo === 'az' || modo === 'za') return letra(a).localeCompare(letra(b), 'pt-BR') * (modo === 'za' ? -1 : 1);
         var na = numero(a), nb = numero(b);
-        if (na === null || nb === null) return (na === null) - (nb === null) || a.nome.localeCompare(b.nome, 'pt-BR');
+        if (na === null || nb === null) return (na === null) - (nb === null) || a.nome.localeCompare(b.nome, 'pt-BR');   // avulsos (sem número) no fim
         return (na - nb) * (modo === 'num-desc' ? -1 : 1);
-    }).forEach(function (e) { lista.appendChild(e.row); });
+    }).forEach(function (e) { lista.appendChild(e.row); if (e.tr && tb) tb.appendChild(e.tr); });
     document.querySelectorAll('.cli-sortchip').forEach(function (c) { c.classList.toggle('on', c.dataset.sort === modo); });
 }
 document.querySelectorAll('.cli-sortchip').forEach(function (c) {
     c.addEventListener('click', function () { cfOrdenar(c.dataset.sort); cfSalvar(); });
 });
-document.querySelectorAll('#cfSitPills .gc-pill').forEach(function (b) {
-    b.addEventListener('click', function () { cfSit = b.dataset.v; cfAplicar(); });
-});
-document.querySelectorAll('#cfRegPills .gc-pill').forEach(function (b) {
-    b.addEventListener('click', function () { cfReg = (cfReg === b.dataset.v) ? '' : b.dataset.v; cfAplicar(); });
-});
-document.querySelectorAll('#cfSegPills .gc-pill').forEach(function (b) {
-    b.addEventListener('click', function () { cfSeg = (cfSeg === b.dataset.v) ? '' : b.dataset.v; cfAplicar(); });
-});
-document.querySelectorAll('#cfNatPills .gc-pill').forEach(function (b) {
-    b.addEventListener('click', function () { cfNat = (cfNat === b.dataset.v) ? '' : b.dataset.v; cfAplicar(); });
-});
-document.querySelectorAll('#cfOriPills .gc-pill').forEach(function (b) {
-    b.addEventListener('click', function () { cfOri = (cfOri === b.dataset.v) ? '' : b.dataset.v; cfAplicar(); });
-});
-// Relatórios: os clientes VISÍVEIS, na ordem dos cartões, e os filtros por extenso
+// Cartões | Lista — a tabela é montada a partir dos cartões na primeira abertura
+var CF_PODE_EDITAR = {{ 'true' if pode_rota('clientes.editar') else 'false' }};
+function cfMontarTabela() {
+    var tb = document.getElementById('cfTbody'); if (tb.dataset.pronta) return;
+    tb.dataset.pronta = '1';
+    var h = '';
+    CF.forEach(function (e) {
+        var card = e.row, cid = card.querySelector('.gc-cid'), reg = card.querySelector('.gc-tag[class*="gc-reg-"]'), dc = card.querySelector('.cli-selo-d b');
+        var ed = card.querySelector('a.lst-act-edit');
+        var etqs = (e.tipo === 'avulso' ? '<span class="cli-etq cli-etq-av">Avulso</span>' : '') + (e.tipo === 'cliente' && e.sit !== 'ATIVO' ? '<span class="cli-etq cli-etq-off">Inativo</span>' : '')
+                 + (e.acad ? '<span class="cli-etq cli-etq-acad" title="Falta: ' + cfEsc(card.dataset.acad) + '">A cadastrar</span>' : '');
+        var vg = e.vigia === 'mudou' ? '<span class="cli-etq cli-etq-mudou"><i class="fas fa-bell"></i> mudou</span>'
+               : (e.vigia === 'vigiando' ? '<span class="cli-etq cli-etq-vg"><i class="fas fa-binoculars"></i> vigiada</span>' : '<span class="vazio">—</span>');
+        h += '<tr data-id="' + cfEsc(e.id) + '" data-url="' + cfEsc(card.dataset.openUrl) + '" tabindex="0"' + (card.classList.contains('cf-fora') ? ' class="cf-fora"' : '') + '>'
+           + '<td class="num" data-label="Nº">' + (e.tipo === 'avulso' ? '<span class="cli-etq cli-etq-av">AV</span>' : cfEsc(e.num || '—')) + '</td>'
+           + '<td data-label="Cliente"><span class="forte">' + cfEsc(e.nome) + '</span>' + (etqs ? '<span class="cli-tl-etqs">' + etqs + '</span>' : '') + '<span class="apoio mono">' + cfEsc(e.doc || '—') + '</span></td>'
+           + '<td data-label="Cidade">' + (cid ? cid.outerHTML : '<span class="vazio">—</span>') + '</td>'
+           + '<td data-label="Regime">' + (reg ? reg.outerHTML : '<span class="vazio">—</span>') + '</td>'
+           + '<td data-label="Grupo">' + (e.grupoNome ? cfEsc(e.grupoNome) : '<span class="vazio">—</span>') + '</td>'
+           + '<td data-label="Contato">' + (e.email ? '<span class="cli-tl-email">' + cfEsc(e.email) + '</span>' : '') + (e.cel ? '<span class="apoio">' + cfEsc(e.cel) + '</span>' : '') + (!e.email && !e.cel ? '<span class="vazio">—</span>' : '') + '</td>'
+           + '<td data-label="Certificado"><span class="cli-cert cli-cert-' + cfEsc(e.cert) + '">' + cfEsc(CF_ROT.cert[e.cert] || 'Sem certificado') + '</span>' + (dc ? '<span class="apoio">' + (e.cert === 'vencido' ? 'venceu ' : 'vence ') + cfEsc(dc.textContent) + '</span>' : '') + '</td>'
+           + '<td data-label="Receita" class="cf-vg">' + vg + '</td>'
+           + '<td class="acoes"><span class="lst-c-act"><a href="' + cfEsc(card.dataset.openUrl) + '" class="lst-act lst-act-view" title="Abrir a ficha"><i class="fas fa-arrow-up-right-from-square"></i></a>'
+           + (CF_PODE_EDITAR && ed ? '<a href="' + cfEsc(ed.getAttribute('href')) + '" class="lst-act lst-act-edit" title="Editar cadastro"><i class="fas fa-pen"></i></a>' : '') + '</span></td></tr>';
+    });
+    tb.innerHTML = h;
+    tb.querySelectorAll('tr').forEach(function (tr) { var e = CF_POR_ID[tr.dataset.id]; if (e) e.tr = tr; cfAbrirPelaLinha(tr); });
+}
+function cfVista(v) {
+    cfVistaAtual = v === 'lista' ? 'lista' : 'cartoes';
+    if (cfVistaAtual === 'lista') cfMontarTabela();
+    document.getElementById('cfLista').hidden = cfVistaAtual === 'lista';
+    document.getElementById('cfTabela').hidden = cfVistaAtual !== 'lista';
+    document.querySelectorAll('.cli-vis button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === cfVistaAtual); });
+    cfSalvar();
+}
+// Relatórios: os cadastros VISÍVEIS, na ordem da tela, e os filtros por extenso
 function cfDescreverFiltros() {
     var partes = [];
-    [['#cfSitPills', cfSit], ['#cfRegPills', cfReg], ['#cfSegPills', cfSeg]].forEach(function (p) {
-        if (!p[1]) return;
-        var b = document.querySelector(p[0] + ' .gc-pill[data-v="' + p[1] + '"]');
-        if (b) partes.push(b.childNodes.length ? b.textContent.replace(/\s*\d+\s*$/, '').trim() : p[1]);
-    });
-    var rot = {emp: 'Empresa', grp: 'Grupo', ramo: 'Ramo', cid: 'Município', uf: 'UF', cert: 'Certificado'};
-    Object.keys(CF_TS).forEach(function (k) {
-        var v = cfVal(k);
-        if (v.length) partes.push(rot[k] + ': ' + v.map(function (x) {
-            var o = CF_TS[k].options[x]; return o ? o.text : x;
-        }).join(', '));
+    var sitRot = {cliente: 'Clientes', ativo: 'Clientes ativos', inativo: 'Clientes inativos', avulso: 'Avulsos', acad: 'A cadastrar'};
+    if (sitRot[cfSit]) partes.push(sitRot[cfSit]);
+    if (cfQ) partes.push('Busca "' + document.getElementById('cfBusca').value.trim() + '"');
+    Object.keys(cfF).forEach(function (k) {
+        if (!cfF[k].length) return;
+        partes.push(CF_TIT[k] + ': ' + cfF[k].map(function (v) { return cfRotulo(k, v); }).join(', '));
     });
     var ordem = document.querySelector('.cli-sortchip.on');
     if (ordem && cfOrdem !== 'num-asc') partes.push('Ordem ' + ordem.textContent.trim());
@@ -679,98 +810,121 @@ function cfDescreverFiltros() {
         });
     });
 })();
-
-// KPIs: atalhos de filtro (clicar de novo desfaz). O quadro mostra a carteira
-// INTEIRA, então o clique começa do zero: sem isso, um "Pessoa Física" já
-// marcado somado ao "Vencendo" dava lista vazia (11/10/2026).
+// KPIs: atalhos de filtro (clicar de novo desfaz). Começam do zero: um "Pessoa Física" já marcado
+// somado ao "Vencendo" dava lista vazia (11/10/2026). O da vigia abre o painel.
 var CF_KPI_CERT = {cert: ['ok', 'laranja'], vencendo: ['laranja'], vencido: ['vencido'], sem: ['sem_data']};
 document.querySelectorAll('.cli-kpi').forEach(function (k) {
     k.addEventListener('click', function () {
+        if (k.dataset.kpi === 'vigia') { vgAbrir(); return; }
         var on = k.classList.contains('on');
-        cfMexendo = true;
-        Object.keys(CF_TS).forEach(function (t) { CF_TS[t].clear(true); });
-        cfMexendo = false;
-        cfSit = ''; cfReg = ''; cfSeg = ''; cfOri = ''; cfNat = '';
-        if (k.dataset.kpi === 'ativos' || k.dataset.kpi === 'inativos') {
-            cfSit = on ? '' : (k.dataset.kpi === 'ativos' ? 'ATIVO' : 'INATIVO');
-            cfAplicar(); return;
-        }
-        cfMexendo = true;
-        if (!on) CF_KPI_CERT[k.dataset.kpi].forEach(function (v) {
-            if (!CF_TS.cert.options[v]) CF_TS.cert.addOption({value: v, text: CF_CERT_ROT[v], n: 0, ord: CF_CERT_ORD[v]});
-            CF_TS.cert.addItem(v, true);
-        });
-        cfMexendo = false;
+        for (var f in cfF) cfF[f] = [];
+        cfSit = 'todos';
+        if (k.dataset.kpi === 'ativos' || k.dataset.kpi === 'inativos') cfSit = on ? 'todos' : (k.dataset.kpi === 'ativos' ? 'ativo' : 'inativo');
+        else if (!on) cfF.cert = CF_KPI_CERT[k.dataset.kpi].slice();
         cfAplicar();
     });
 });
+// Estado inicial: voltou da ficha/edição → repõe os filtros da aba; senão, os parâmetros da URL
+// (?segmento=COMERCIO, ?regime=SIMPLES, ?grupo_id=, ?ramo_id=, ?origem=, ?tipo_juridico=, ?situacao=, ?busca=).
 (function () {
-    var render = {
-        option: function (d, esc) {
-            return '<div class="gf-opt"><span class="gf-opt-t">' + esc(d.text) +
-                (d.s ? '<span class="gf-opt-s">' + esc(d.s) + '</span>' : '') +
-                '</span><span class="gf-opt-n">' + d.n + '</span></div>';
-        },
-        item: function (d, esc) { return '<div>' + esc(d.text) + '</div>'; },
-        optgroup_header: function (d, esc) { return '<div class="optgroup-header">' + esc(d.label) + '</div>'; },
-        no_results: function () { return '<div class="no-results">Nada com os filtros escolhidos</div>'; }
-    };
-    [['emp', 'cfEmp'], ['grp', 'cfGrp'], ['ramo', 'cfRamo'], ['cid', 'cfCid'], ['uf', 'cfUf'], ['cert', 'cfCert']].forEach(function (p) {
-        var cfg = {
-            plugins: ['remove_button'], maxOptions: null, hideSelected: true, hidePlaceholder: true,
-            searchField: ['text', 'busca'], options: cfOpcoes(p[0]), render: render,
-            // Razão social e Certificado na ordem própria; o resto pelo nome (A-Z)
-            sortField: (p[0] === 'emp' || p[0] === 'cert') ? [{field: 'ord', direction: 'asc'}, {field: 'text', direction: 'asc'}]
-                                                          : [{field: 'text', direction: 'asc'}],
-            onChange: function () { if (!cfMexendo) cfAplicar(); }
-        };
-        if (p[0] === 'ramo') {   // ramos agrupados por segmento, como no cadastro
-            cfg.optgroupField = 'grupo';
-            cfg.optgroups = ['COMERCIO', 'SERVICOS', 'LOCACAO', 'INDUSTRIA', 'PF', ''].map(function (s) {
-                return {value: s, label: CF_SEG_ROT[s]};
-            });
-            cfg.lockOptgroupOrder = true;
-        }
-        CF_TS[p[0]] = new TomSelect('#' + p[1], cfg);
-    });
-    // Estado inicial: voltou da ficha/edição → repõe os filtros da aba;
-    // senão, os parâmetros da URL (?segmento=COMERCIO, ?regime=SIMPLES...).
     var st = null, q = new URLSearchParams(location.search);
-    if (/\/clientes\/\d+/.test(document.referrer || '')) {
+    var voltou = false;
+    try { var nav = performance.getEntriesByType('navigation')[0]; voltou = !!nav && nav.type === 'back_forward'; } catch (e) {}
+    if (voltou || /\/clientes\/\d+/.test(document.referrer || '')) {
         try { st = JSON.parse(sessionStorage.getItem(CF_CHAVE) || 'null'); } catch (e) {}
     }
     if (!st && Array.from(q.keys()).length) {
-        st = {sit: q.get('situacao') || '', reg: (q.get('regime') || '').toLowerCase(), seg: q.get('segmento') || '',
-              grp: q.get('grupo_id') ? [q.get('grupo_id')] : [], ramo: q.get('ramo_id') ? [q.get('ramo_id')] : [],
-              ori: q.get('origem') || '', nat: q.get('tipo_juridico') || ''};
-        if (q.get('tipo_pessoa') === 'PF') st.reg = 'pf';
+        st = {sit: {ATIVO: 'ativo', INATIVO: 'inativo'}[q.get('situacao') || ''] || 'todos', q: q.get('busca') || '',
+              f: {reg: q.get('regime') ? [q.get('regime').toLowerCase()] : [], seg: q.get('segmento') ? [q.get('segmento')] : [],
+                  grp: q.get('grupo_id') ? [q.get('grupo_id')] : [], ramo: q.get('ramo_id') ? [q.get('ramo_id')] : [],
+                  ori: q.get('origem') ? [q.get('origem')] : [], nat: q.get('tipo_juridico') ? [q.get('tipo_juridico')] : []}};
+        if (q.get('tipo_pessoa') === 'PF') st.f.reg = ['pf'];
     }
     if (st) {
-        cfSit = st.sit || ''; cfReg = st.reg || ''; cfSeg = st.seg || ''; cfOri = st.ori || ''; cfNat = st.nat || '';
-        cfMexendo = true;
-        Object.keys(CF_TS).forEach(function (k) {
-            (st[k] || []).forEach(function (v) { if (CF_TS[k].options[v]) CF_TS[k].addItem(v, true); });
-        });
-        cfMexendo = false;
-        if (st.aberto) cfToggle(true);
+        cfSit = st.sit || 'todos'; cfQ = cfSemAcento((st.q || '').trim());
+        document.getElementById('cfBusca').value = st.q || '';
+        for (var k in cfF) cfF[k] = (st.f && Array.isArray(st.f[k])) ? st.f[k].slice() : [];
         if (typeof st.ordem === 'string') cfOrdenar(st.ordem);
+        if (st.vista) cfVista(st.vista);
     }
     cfAplicar();
 })();
-
-// Linha inteira abre a FICHA (detalhes) — mouse + teclado. Cliques em ações
-// (lápis/lixeira) são ignorados pelo closest('a,button,form,...').
-document.querySelectorAll('.cli-card[data-open-url]').forEach(function (row) {
+// Cartão inteiro e linha inteira abrem a FICHA — mouse + teclado. Cliques em ações são ignorados.
+function cfAbrirPelaLinha(row) {
+    var url = row.dataset.openUrl || row.dataset.url;
     row.addEventListener('click', function (event) {
         if (event.target.closest('a, button, form, input, select, textarea, label')) { return; }
-        window.location.href = row.dataset.openUrl;
+        window.location.href = url;
     });
     row.addEventListener('keydown', function (event) {
         if (event.key !== 'Enter' && event.key !== ' ') { return; }
         if (event.target.closest('a, button, form, input, select, textarea, label')) { return; }
         event.preventDefault();
-        window.location.href = row.dataset.openUrl;
+        window.location.href = url;
     });
+}
+document.querySelectorAll('.cli-card[data-open-url]').forEach(cfAbrirPelaLinha);
+
+// ── Painel da vigia ─────────────────────────────────────────────────────
+function vgAbrir() { document.getElementById('vgPainel').hidden = false; document.getElementById('vgFundo').hidden = false; }
+function vgFechar() { document.getElementById('vgPainel').hidden = true; document.getElementById('vgFundo').hidden = true; }
+function vgContar() {
+    var nM = document.querySelectorAll('#vgMudou .vg-item').length, nV = document.querySelectorAll('#vgAtivas .vg-item').length;
+    document.querySelector('#vgMudou .vg-n').textContent = nM; document.querySelector('#vgAtivas .vg-n').textContent = nV;
+    document.querySelector('#vgMudou .vg-nada').hidden = nM > 0; document.querySelector('#vgAtivas .vg-nada').hidden = nV > 0;
+    var sino = document.getElementById('cfSino'); document.getElementById('cfSinoN').textContent = nM; sino.classList.toggle('quieto', !nM);
+    sino.title = nM ? nM + ' empresa' + (nM === 1 ? '' : 's') + ' com dados novos na Receita: clique para ver' : 'Vigia de CNPJ: nenhuma mudança na Receita';
+    document.getElementById('cfKpiVg').textContent = nM + nV;
+    document.getElementById('cfKpiVgL').innerHTML = 'Vigia de CNPJ · ' + (nM ? '<b>' + nM + ' com mudança</b>' : 'nada mudou');
+    var chip = document.querySelector('#cfChips .cli-chip[data-f="vg"]'); if (chip) chip.classList.toggle('cli-atencao', nM > 0);
+}
+function vgAcao(btn, acao) {
+    var item = btn.closest('.vg-item'), cnpj = item.dataset.cnpj, cid = item.dataset.cid;
+    if (acao === 'ignorar' && !confirm('Ignorar a mudança que a Receita fez nesta empresa? A vigia para e o aviso some.')) return;
+    item.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+    fetch('/api/cnpj-vigia/' + cnpj + '/' + acao, {method: 'POST'}).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.success) { alert(d.message || 'Não deu certo.'); item.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); btn.textContent = acao === 'ignorar' ? 'Ignorar' : 'Parar de vigiar'; return; }
+        item.remove(); vgContar();
+        var ri = document.getElementById('vgResI'); ri.textContent = (parseInt(ri.textContent, 10) || 0) + 1;
+        var rn = document.getElementById('vgResN'); rn.textContent = (parseInt(rn.textContent, 10) || 0) + 1;
+        var e = CF_POR_ID[cid];
+        if (e) {
+            e.vigia = 'sem'; e.row.dataset.vigia = '';
+            e.row.querySelectorAll('.cli-etq-mudou, .cli-etq-vg').forEach(function (t) { t.remove(); });
+            var td = e.tr && e.tr.querySelector('.cf-vg'); if (td) td.innerHTML = '<span class="vazio">—</span>';
+            cfAplicar();
+        }
+    }).catch(function () { alert('Sem conexão com o servidor.'); item.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); btn.textContent = acao === 'ignorar' ? 'Ignorar' : 'Parar de vigiar'; });
+}
+if (location.hash === '#vigia') vgAbrir();
+
+// ── Converter avulso em cliente (o mesmo da aba Avulsos) ────────────────
+var AV_URL = "{{ url_for('clientes.converter_avulso', id=0) }}";
+function avConverter(el) {
+    var form = document.getElementById('avForm');
+    form.action = AV_URL.replace('/0/', '/' + el.getAttribute('data-id') + '/');
+    document.getElementById('avNome').textContent = el.getAttribute('data-nome');
+    document.getElementById('avDoc').textContent  = el.getAttribute('data-doc');
+    document.getElementById('avNumero').value = '';
+    var pj = (el.getAttribute('data-doc') || '').replace(/\D/g, '').length !== 11;
+    document.getElementById('avOrigem').style.display = pj ? '' : 'none';
+    document.getElementById('avAberta').checked = false;
+    caEscolher('');
+    avOrigemVer();
+    document.getElementById('avModal').style.display = 'block';
+    document.getElementById('avNumero').focus();
+}
+function avOrigemVer() {
+    document.getElementById('avContab').style.display = document.getElementById('avAberta').checked ? 'none' : '';
+}
+document.getElementById('avForm').addEventListener('submit', function (e) {
+    if (document.getElementById('avOrigem').style.display === 'none') return;
+    if (document.getElementById('avAberta').checked || document.getElementById('contabilidade_anterior_id').value) return;
+    e.preventDefault();
+    alert('Diga de onde a empresa veio: marque "aberta pela Qualicontax" ou escolha a contabilidade anterior.');
 });
+function avFechar() { document.getElementById('avModal').style.display = 'none'; }
 </script>
+{{ contab_js(contabilidades_json) }}
 {% endblock %}
