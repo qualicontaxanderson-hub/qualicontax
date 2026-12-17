@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block title %}Admissões - DP - Qualicontax{% endblock %}
+{% block content %}
+{% include 'dp/_adm_css.html' %}
+{% set pode_inc = pode_rota('dp_admissoes.nova') %}
+{% set pode_alt = pode_rota('dp_admissoes.cobrar') %}
+<nav class="nav-fiscal" aria-label="DP"><div class="nav-fiscal-track">
+  <a class="nff-tab active" href="{{ url_for('dp_admissoes.index') }}">ADMISSÕES{% if kpi.nova + kpi.faltando %} <span class="nff-n">{{ kpi.nova + kpi.faltando }}</span>{% endif %}</a>
+  <a class="nff-tab" href="{{ url_for('dp_admissoes.links') }}">LINKS DAS EMPRESAS</a>
+</div></nav>
+<div class="ef-hero"><div class="ef-hero-inner ef-hero-head">
+  <div><h1 class="ef-hero-title">Admissões</h1>
+    <p class="ef-hero-sub">{% if kpi.abertas %}{{ kpi.nova }} nova{{ 's' if kpi.nova != 1 }} · {{ kpi.faltando }} com documento faltando · {{ kpi.pronta }} pronta{{ 's' if kpi.pronta != 1 }} para registrar{% else %}Nenhuma ficha em andamento. O cliente preenche pelo link da empresa e ela aparece aqui.{% endif %}</p></div>
+  <div class="ef-hero-actions">
+    <a class="ef-btn" href="{{ url_for('dp_admissoes.links') }}"><i class="fas fa-link"></i> Link de uma empresa</a>
+    {% if pode_inc %}<button type="button" class="ef-btn ef-btn-primary" onclick="amAbrir()"><i class="fas fa-plus"></i> Nova ficha</button>{% endif %}
+  </div>
+</div></div>
+<div class="ef-body">
+  <div class="cli-kpis" style="grid-template-columns:repeat(4,1fr)">
+    <button type="button" class="cli-kpi" data-f="nova"><span class="cli-kpi-ico" style="background:#dbeafe;color:#1d4ed8"><i class="fas fa-inbox"></i></span>
+      <div class="cli-kpi-body"><strong class="cli-kpi-val">{{ kpi.nova }}</strong><span class="cli-kpi-lbl">Novas, ninguém abriu</span></div></button>
+    <button type="button" class="cli-kpi" data-f="faltando"><span class="cli-kpi-ico" style="background:#fef3c7;color:#b45309"><i class="fas fa-file-circle-exclamation"></i></span>
+      <div class="cli-kpi-body"><strong class="cli-kpi-val {{ 'cli-warn' if kpi.faltando }}">{{ kpi.faltando }}</strong><span class="cli-kpi-lbl">Faltando documento</span></div></button>
+    <button type="button" class="cli-kpi" data-f="pronta"><span class="cli-kpi-ico" style="background:#dcfce7;color:#15803d"><i class="fas fa-user-check"></i></span>
+      <div class="cli-kpi-body"><strong class="cli-kpi-val">{{ kpi.pronta }}</strong><span class="cli-kpi-lbl">Prontas para registrar</span></div></button>
+    <button type="button" class="cli-kpi" data-f="registrada"><span class="cli-kpi-ico" style="background:#f1f5f9;color:#475569"><i class="fas fa-stamp"></i></span>
+      <div class="cli-kpi-body"><strong class="cli-kpi-val">{{ kpi.registrada_mes }}</strong><span class="cli-kpi-lbl">Registradas no mês</span></div></button>
+  </div>
+
+  {% set n_reg = fichas|selectattr('situacao', 'equalto', 'registrada')|list|length %}
+  {% set n_can = fichas|selectattr('situacao', 'equalto', 'cancelada')|list|length %}
+  <div class="cli-filtros">
+    <div class="ad-filtros">
+      <div class="gc-pills" id="adPills">
+        <button type="button" class="gc-pill on" data-f="abertas">Em andamento <b>{{ kpi.abertas }}</b></button>
+        <button type="button" class="gc-pill" data-f="nova">Novas <b>{{ kpi.nova }}</b></button>
+        <button type="button" class="gc-pill" data-f="faltando">Faltando documento <b>{{ kpi.faltando }}</b></button>
+        <button type="button" class="gc-pill" data-f="pronta">Prontas <b>{{ kpi.pronta }}</b></button>
+        <button type="button" class="gc-pill" data-f="registrada">Registradas <b>{{ n_reg }}</b></button>
+        {% if n_can %}<button type="button" class="gc-pill" data-f="cancelada">Canceladas <b>{{ n_can }}</b></button>{% endif %}
+      </div>
+      <div class="ad-busca"><i class="fas fa-search" style="color:#94a3b8"></i><input id="adBusca" placeholder="Empresa, funcionário ou cargo" autocomplete="off"></div>
+    </div>
+  </div>
+
+  {% if fichas %}
+  <div class="gc-grid cli-grade" id="adGrid">
+    {% set cores = ['#0891b2','#db2777','#7c3aed','#ea580c','#0d9488','#2563eb','#ca8a04','#be123c'] %}
+    {% for a in fichas %}
+    {% set ini = (a.funcionario_nome.split()[0][:1] ~ (a.funcionario_nome.split()[-1][:1] if a.funcionario_nome.split()|length > 1 else ''))|upper %}
+    <article class="gc-card cli-card ad-card" tabindex="0" data-url="{{ url_for('dp_admissoes.detalhe', aid=a.id) }}"
+             data-fase="{{ a.fase }}" data-sit="{{ a.situacao }}"
+             data-busca="{{ (a.funcionario_nome ~ ' ' ~ a.nome_razao_social ~ ' ' ~ (a.numero_cliente or '') ~ ' ' ~ (a.cargo or ''))|lower }}">
+      <header class="gc-head">
+        <span class="ad-ava" style="background:{{ cores[a.id % 8] }}">{{ ini }}</span>
+        <div class="gc-tit">
+          <h3>{{ a.funcionario_nome }}</h3>
+          <span class="cli-doc">{% if a.numero_cliente %}<b>Nº {{ a.numero_cliente }}</b> · {% endif %}{{ a.nome_razao_social }}</span>
+        </div>
+        <span class="ad-st ad-st-{{ a.fase_cor }}">{{ a.fase_rotulo }}</span>
+      </header>
+      <div class="ad-info">
+        <div><span>Admissão</span><b>{{ a.data_fmt or '—' }}</b></div>
+        <div><span>Cargo</span><b>{{ a.cargo or '—' }}</b></div>
+        <div><span>Salário</span><b>{% if a.salario_fmt %}R$ {{ a.salario_fmt }}{% else %}—{% endif %}</b></div>
+        <div><span>Escala</span><b>{{ a.escala_fmt or '—' }}</b></div>
+        <div><span>Periculosidade</span><b>{{ {1: 'Sim', 0: 'Não'}.get(a.periculosidade, '—') }}</b></div>
+        <div><span>Enviado por</span><b>{{ a.enviado_nome or ('DP' if a.origem == 'dp' else '—') }}</b></div>
+      </div>
+      <div class="ad-docs">
+        {% for d in a.docs %}<span class="ad-doc ad-doc-{{ d.st }}" title="{{ d.nome }}"><i class="fas {{ 'fa-check' if d.st == 'ok' else ('fa-triangle-exclamation' if d.st == 'falta' and d.obrig else ('fa-minus' if d.st == 'nao' else 'fa-circle-question')) }}"></i>{{ d.curto }}</span>{% endfor %}
+      </div>
+      {% if a.situacao == 'aberta' and a.cobrado_em %}<div class="ad-cobrado"><i class="fas fa-bell"></i> Cobrado no WhatsApp em {{ a.cobrado_em.strftime('%d/%m %H:%M') }}{% if a.faltam %} · ainda falta {{ a.faltam|length }}{% endif %}</div>{% endif %}
+      {% if a.situacao == 'cancelada' %}<div class="ad-cobrado" style="background:#fef2f2;color:#991b1b;border-color:#fecaca"><i class="fas fa-ban"></i> {{ a.cancelada_motivo }}</div>{% endif %}
+      <footer class="ad-pe">
+        <span><i class="far fa-clock"></i> {% if a.situacao == 'registrada' %}registrada {{ a.registrada_em.strftime('%d/%m %H:%M') if a.registrada_em }} por <b>{{ nome_curto(a.registrada_por_nome) }}</b>
+          {% else %}recebida {{ a.criado_em.strftime('%d/%m %H:%M') }}{% if a.responsavel_nome %} · <b>{{ nome_curto(a.responsavel_nome) }}</b> cuidando{% endif %}{% endif %}</span>
+        <span class="lst-c-act">
+          <a class="lst-act lst-act-view" href="{{ url_for('dp_admissoes.detalhe', aid=a.id) }}" title="Abrir a ficha"><i class="fas fa-arrow-up-right-from-square"></i></a>
+          {% if pode_alt and a.situacao == 'aberta' and a.faltam %}<button type="button" class="lst-act" title="Cobrar o que falta pelo WhatsApp" style="color:#15803d" onclick="adCobrar(event, {{ a.id }})"><i class="fab fa-whatsapp"></i></button>{% endif %}
+        </span>
+      </footer>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="ad-vazio" id="adVazio" {% if fichas %}hidden{% endif %}><i class="fas fa-id-card-clip"></i>
+    {% if fichas %}Nenhuma ficha com este filtro.{% else %}Nenhuma ficha ainda. Mande o link da empresa pelo WhatsApp em <a href="{{ url_for('dp_admissoes.links') }}">Links das empresas</a>{% if pode_inc %} ou abra uma à mão em <b>Nova ficha</b>{% endif %}.{% endif %}</div>
+</div>
+
+{% if pode_inc %}
+<div class="am-fundo" id="amFundo" onclick="if (event.target === this) amFechar()">
+  <div class="am" role="dialog" aria-modal="true" aria-labelledby="amTit">
+    <div class="am-cab"><div><b id="amTit">Nova ficha de admissão</b><small>Para quando o cliente mandou os dados fora do link. Os documentos você anexa na ficha, depois de salvar.</small></div>
+      <button type="button" class="am-x" onclick="amFechar()" aria-label="Fechar">&times;</button></div>
+    <form class="am-corpo" id="amForm" method="post" action="{{ url_for('dp_admissoes.nova') }}" autocomplete="off">
+      <div class="am-erro" id="amErro"></div>
+      <div class="ad-form">
+        <div class="c6 ad-pick"><label>Empresa</label>
+          <input class="ad-in" id="amCli" placeholder="Digite o nome ou o número da empresa" required>
+          <input type="hidden" name="cliente_id" id="amCliId">
+          <div class="ad-pick-lista" id="amCliLista"></div></div>
+        <div class="c6"><label>Nome completo do funcionário</label><input class="ad-in" name="funcionario_nome" required minlength="5"></div>
+        <div class="c2"><label>Data de admissão</label><input class="ad-in" name="data_admissao" placeholder="dd/mm/aaaa" inputmode="numeric"></div>
+        <div class="c2"><label>Cargo</label><input class="ad-in" name="cargo"></div>
+        <div class="c2"><label>Salário (R$)</label><input class="ad-in" name="salario" placeholder="0,00" inputmode="decimal"></div>
+        <div class="c2"><label>Periculosidade</label><div class="ad-seg" data-seg="periculosidade"><button type="button" data-v="1">Sim</button><button type="button" data-v="0">Não</button></div><input type="hidden" name="periculosidade"></div>
+        <div class="c2"><label>Entrada</label><input class="ad-in" name="escala_entrada" placeholder="hh:mm" inputmode="numeric"></div>
+        <div class="c2"><label>Saída</label><input class="ad-in" name="escala_saida" placeholder="hh:mm" inputmode="numeric"></div>
+        <div class="c6"><label>Dias da semana</label><div class="ad-dias" data-dias>{% for d in ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'] %}<button type="button" data-v="{{ loop.index }}">{{ d }}</button>{% endfor %}</div></div>
+        <div class="c3"><label>Quem mandou (na empresa)</label><input class="ad-in" name="enviado_nome"></div>
+        <div class="c3"><label>WhatsApp de quem mandou</label><input class="ad-in" name="enviado_whats" inputmode="tel"></div>
+        <div class="c6"><label>Observação</label><input class="ad-in" name="observacao" placeholder="Como chegou (e-mail, WhatsApp, balcão), combinados…"></div>
+        <div class="ad-form-pe"><button type="button" class="ad-bt" onclick="amFechar()">Cancelar</button><button type="submit" class="ad-bt ad-bt-cheio"><i class="fas fa-check"></i> Salvar e abrir a ficha</button></div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+<div class="ad-toast" id="adToast"></div>
+{% endblock %}
+
+{% block extra_js %}
+{% set pode_inc = pode_rota('dp_admissoes.nova') %}{# o set do content não chega aqui #}
+<script>
+(function () {
+  var cards = Array.prototype.slice.call(document.querySelectorAll('#adGrid .ad-card'));
+  var filtro = 'abertas', q = '';
+  function aplica() {
+    var n = 0;
+    cards.forEach(function (c) {
+      var ok = (filtro === 'abertas') ? c.dataset.sit === 'aberta' : (c.dataset.fase === filtro || c.dataset.sit === filtro);
+      if (ok && q) ok = c.dataset.busca.indexOf(q) >= 0;
+      c.style.display = ok ? '' : 'none'; if (ok) n++;
+    });
+    var v = document.getElementById('adVazio'); if (v && cards.length) v.hidden = n > 0;
+  }
+  document.querySelectorAll('#adPills .gc-pill').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('#adPills .gc-pill').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); filtro = b.dataset.f; aplica();
+    });
+  });
+  document.querySelectorAll('.cli-kpi[data-f]').forEach(function (k) {
+    k.addEventListener('click', function () {
+      var p = document.querySelector('#adPills .gc-pill[data-f="' + k.dataset.f + '"]'); if (p) p.click();
+    });
+  });
+  var bi = document.getElementById('adBusca'), t;
+  if (bi) bi.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { q = bi.value.trim().toLowerCase(); aplica(); }, 120); });
+  cards.forEach(function (c) {
+    c.addEventListener('click', function (e) { if (e.target.closest('a, button')) return; location.href = c.dataset.url; });
+    c.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('a, button')) { e.preventDefault(); location.href = c.dataset.url; } });
+  });
+  var h = location.hash.replace('#', ''); if (h) { var p0 = document.querySelector('#adPills .gc-pill[data-f="' + h + '"]'); if (p0) p0.click(); }
+})();
+function adToast(m) { var t = document.getElementById('adToast'); t.textContent = m; t.classList.add('on'); setTimeout(function () { t.classList.remove('on'); }, 2600); }
+function adCobrar(ev, id) {
+  ev.stopPropagation();
+  var w = window.open('', '_blank');
+  fetch('{{ url_for("dp_admissoes.index") }}' + id + '/cobrar', {method: 'POST', headers: {'X-Requested-With': 'fetch'}})
+    .then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { if (w) w.close(); adToast(j.erro || 'Não deu.'); return; }
+      if (w) w.location = j.wa; else window.open(j.wa, '_blank');
+      adToast('Cobrança anotada na ficha.');
+    }).catch(function () { if (w) w.close(); adToast('Sem conexão.'); });
+}
+{% if pode_inc %}
+function amAbrir() { document.getElementById('amFundo').classList.add('on'); setTimeout(function () { document.getElementById('amCli').focus(); }, 50); }
+function amFechar() { document.getElementById('amFundo').classList.remove('on'); }
+(function () {
+  var f = document.getElementById('amForm'), erro = document.getElementById('amErro');
+  var cli = document.getElementById('amCli'), cid = document.getElementById('amCliId'), lista = document.getElementById('amCliLista'), tt;
+  cli.addEventListener('input', function () {
+    cid.value = ''; clearTimeout(tt); var v = cli.value.trim();
+    if (v.length < 2) { lista.classList.remove('on'); return; }
+    tt = setTimeout(function () {
+      fetch('{{ url_for("api.search_clientes") }}?q=' + encodeURIComponent(v)).then(function (r) { return r.json(); }).then(function (j) {
+        var vq = v.toLowerCase(), cs = (j.clientes || []).slice();   // a API também acha pelo e-mail (muitos clientes têm @qualicontax): nome primeiro
+        cs.sort(function (a, b) { return ((b.nome_razao_social || '').toLowerCase().indexOf(vq) >= 0) - ((a.nome_razao_social || '').toLowerCase().indexOf(vq) >= 0); });
+        cs = cs.slice(0, 12);
+        lista.innerHTML = cs.length ? cs.map(function (c) { return '<button type="button" data-id="' + c.id + '">' + esc(c.nome_razao_social) + '<small>' + esc(c.cpf_cnpj || '') + (c.situacao && c.situacao !== 'ATIVO' ? ' · ' + esc(c.situacao) : '') + '</small></button>'; }).join('') : '<button type="button" disabled>Nenhuma empresa com esse nome</button>';
+        lista.classList.add('on');
+      });
+    }, 180);
+  });
+  lista.addEventListener('click', function (e) { var b = e.target.closest('button[data-id]'); if (!b) return; cid.value = b.dataset.id; cli.value = b.firstChild.textContent; lista.classList.remove('on'); });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.ad-pick')) lista.classList.remove('on'); });
+  f.querySelectorAll('[data-seg]').forEach(function (seg) {
+    var hid = f.querySelector('input[name="' + seg.dataset.seg + '"]');
+    seg.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { seg.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); hid.value = b.dataset.v; }); });
+  });
+  f.querySelector('[data-dias]').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) b.classList.toggle('on'); });
+  f.addEventListener('submit', function (e) {
+    e.preventDefault(); erro.classList.remove('on');
+    if (!cid.value) { erro.textContent = 'Escolha a empresa na lista.'; erro.classList.add('on'); cli.focus(); return; }
+    var fd = new FormData(f);
+    fd.append('escala_dias', ''); f.querySelectorAll('[data-dias] button.on').forEach(function (b) { fd.append('escala_dias', b.dataset.v); });
+    var bt = f.querySelector('button[type=submit]'); bt.disabled = true;
+    fetch(f.action, {method: 'POST', body: fd, headers: {'X-Requested-With': 'fetch', 'Accept': 'application/json'}})
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { erro.textContent = j.erro || 'Não deu para salvar.'; erro.classList.add('on'); bt.disabled = false; return; }
+        location.href = j.url;
+      }).catch(function () { erro.textContent = 'Sem conexão.'; erro.classList.add('on'); bt.disabled = false; });
+  });
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+})();
+{% endif %}
+</script>
+{% endblock %}

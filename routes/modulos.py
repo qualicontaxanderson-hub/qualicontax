@@ -3,7 +3,7 @@ import logging
 import threading
 from datetime import date, datetime, timezone
 
-from flask import Blueprint, render_template, request, jsonify
+from flask import redirect, url_for, Blueprint, render_template, request, jsonify
 from flask_login import current_user
 
 from routes.adicionais import TIPOS_CADASTROS
@@ -330,7 +330,8 @@ def comercial():
 @modulos.route('/dp/')
 @permission_required('modulos.dp')
 def dp():
-    return render_template('dp/index.html')
+    # 16/12/2026 (Anderson: "já vai arrumar o DP com modelo novo"): o DP abre em Admissões; os azulejos sem link saíram.
+    return redirect(url_for('dp_admissoes.index'))
 
 
 @modulos.route('/legalizacao/')

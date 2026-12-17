@@ -2102,6 +2102,89 @@ def _apply_migrations():
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     """)
 
+    # 16/12/2026: FICHA DE ADMISSÃO pelo link da empresa (DP › Admissões). Ver utils/dp_admissoes.py.
+    # dp_admissao_links: um link fixo por empresa (/a/<token>), sem senha; o token identifica a empresa.
+    # dp_admissoes: a ficha (dados do funcionário e de quem enviou); dp_admissao_docs: um arquivo por linha
+    # (o arquivo mora no Dropbox, em EMPRESAS/{nº - razão}/DP/ADMISSOES/{funcionário}); dp_admissao_eventos: a trilha.
+    _migrate("""
+        CREATE TABLE IF NOT EXISTS dp_admissao_links (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            cliente_id INT NOT NULL,
+            token VARCHAR(48) NOT NULL,
+            ativo TINYINT(1) NOT NULL DEFAULT 1,
+            criado_por INT NULL,
+            criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            acessos INT NOT NULL DEFAULT 0,
+            ultimo_acesso_em DATETIME NULL,
+            UNIQUE KEY uk_adml_token (token),
+            KEY idx_adml_cliente (cliente_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    _migrate("""
+        CREATE TABLE IF NOT EXISTS dp_admissoes (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            cliente_id INT NOT NULL,
+            link_id INT NULL,
+            origem VARCHAR(8) NOT NULL DEFAULT 'link',
+            funcionario_nome VARCHAR(150) NOT NULL,
+            data_admissao DATE NULL,
+            cargo VARCHAR(120) NULL,
+            salario DECIMAL(12,2) NULL,
+            periculosidade TINYINT(1) NULL,
+            escala_entrada VARCHAR(5) NULL,
+            escala_saida VARCHAR(5) NULL,
+            escala_dias VARCHAR(40) NULL,
+            enviado_nome VARCHAR(120) NULL,
+            enviado_whats VARCHAR(30) NULL,
+            enviado_email VARCHAR(150) NULL,
+            situacao VARCHAR(12) NOT NULL DEFAULT 'aberta',
+            responsavel_id INT NULL,
+            visto_em DATETIME NULL,
+            cobrado_em DATETIME NULL,
+            cobrado_por INT NULL,
+            registrada_em DATETIME NULL,
+            registrada_por INT NULL,
+            cancelada_em DATETIME NULL,
+            cancelada_por INT NULL,
+            cancelada_motivo VARCHAR(255) NULL,
+            observacao TEXT NULL,
+            pasta_dropbox VARCHAR(400) NULL,
+            criado_por INT NULL,
+            criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            atualizado_em DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_adm_cliente (cliente_id),
+            KEY idx_adm_sit (situacao, criado_em)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    _migrate("""
+        CREATE TABLE IF NOT EXISTS dp_admissao_docs (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            admissao_id INT NOT NULL,
+            tipo VARCHAR(16) NOT NULL,
+            situacao VARCHAR(10) NOT NULL DEFAULT 'entregue',
+            arquivo_nome VARCHAR(200) NULL,
+            dropbox_path VARCHAR(500) NULL,
+            tamanho INT NULL,
+            mime VARCHAR(80) NULL,
+            enviado_por_cliente TINYINT(1) NOT NULL DEFAULT 1,
+            usuario_id INT NULL,
+            criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_admd_adm (admissao_id, tipo)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+    _migrate("""
+        CREATE TABLE IF NOT EXISTS dp_admissao_eventos (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            admissao_id INT NOT NULL,
+            tipo VARCHAR(20) NOT NULL,
+            texto VARCHAR(500) NULL,
+            por VARCHAR(120) NULL,
+            usuario_id INT NULL,
+            criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_adme_adm (admissao_id, criado_em)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+
     print("✓ Migrations concluídas")
 
 

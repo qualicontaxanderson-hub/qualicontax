@@ -86,9 +86,9 @@
                 </a>
             </li>
             {% endif %}
-            {% if current_user.has_permission('modulos.dp') %}
+            {% if current_user.has_permission('modulos.dp') or pode_rota('dp_admissoes.index') %}
             <li>
-                <a href="{{ url_for('modulos.dp') }}" class="rail-link rail-dp {% if request.endpoint == 'modulos.dp' %}active{% endif %}" title="Departamento Pessoal">
+                <a href="{{ url_for('modulos.dp') }}" class="rail-link rail-dp {% if request.endpoint == 'modulos.dp' or (request.endpoint or '').startswith('dp_admissoes.') %}active{% endif %}" title="Departamento Pessoal">
                     <i class="fas fa-id-badge"></i>
                     <span>DP</span>
                 </a>

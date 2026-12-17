@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}{{ a.funcionario_nome }} - Admissão - Qualicontax{% endblock %}
+{% block content %}
+{% include 'dp/_adm_css.html' %}
+{% set pode_inc = pode_rota('dp_admissoes.doc_dp') %}
+{% set pode_alt = pode_rota('dp_admissoes.salvar') %}
+{% set pode_exc = pode_rota('dp_admissoes.cancelar') %}
+{% set aberta = a.situacao == 'aberta' %}
+{% set partes = a.funcionario_nome.split() %}
+{% set ini = (partes[0][:1] ~ (partes[-1][:1] if partes|length > 1 else ''))|upper %}
+<nav class="nav-fiscal" aria-label="DP"><div class="nav-fiscal-track">
+  <a class="nff-tab active" href="{{ url_for('dp_admissoes.index') }}">ADMISSÕES</a>
+  <a class="nff-tab" href="{{ url_for('dp_admissoes.links') }}">LINKS DAS EMPRESAS</a>
+</div></nav>
+<div class="ef-body" style="padding-top:16px">
+  <p style="margin:0 0 10px"><a href="{{ url_for('dp_admissoes.index') }}" style="color:#1e4d2b;font-weight:700;text-decoration:none;font-size:13.5px"><i class="fas fa-arrow-left"></i> Admissões</a></p>
+  <div class="ad-topo">
+    <div class="ad-topo-q">
+      <span class="ad-ava">{{ ini }}</span>
+      <div style="min-width:0">
+        <b>{{ a.funcionario_nome }}</b>
+        <small>{% if a.numero_cliente %}Nº {{ a.numero_cliente }} · {% endif %}{{ a.nome_razao_social }} · {{ a.cpf_cnpj }}</small>
+        <span class="ad-st ad-st-{{ a.fase_cor }}" id="adFase" style="background:#fff">{{ a.fase_rotulo }}</span>
+        {% if a.responsavel_nome %}<span class="ad-st" style="background:rgba(255,255,255,.18);color:#fff;margin-left:6px" id="adResp"><i class="fas fa-user"></i> {{ nome_curto(a.responsavel_nome) }} cuidando</span>{% endif %}
+      </div>
+    </div>
+    <div class="ad-topo-ac">
+      {% if aberta %}
+        {% if pode_alt and not a.responsavel_id %}<button type="button" class="ad-bt" onclick="adAssumir()"><i class="fas fa-hand"></i> Eu cuido</button>{% endif %}
+        {% if pode_alt and a.faltam %}<button type="button" class="ad-bt" onclick="adCobrar()"><i class="fab fa-whatsapp"></i> Cobrar o que falta</button>{% endif %}
+        {% if pode_alt %}<button type="button" class="ad-bt ad-bt-cheio" onclick="adRegistrar()"><i class="fas fa-stamp"></i> Admissão registrada</button>{% endif %}
+        {% if pode_exc %}<button type="button" class="ad-bt" style="border-color:rgba(255,255,255,.3);opacity:.85" onclick="amCancelarAbrir()"><i class="fas fa-ban"></i> Cancelar</button>{% endif %}
+      {% elif pode_alt %}
+        <button type="button" class="ad-bt" onclick="adReabrir()"><i class="fas fa-rotate-left"></i> Reabrir</button>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if a.situacao == 'cancelada' %}<div class="ad-aviso" style="background:#fef2f2;color:#991b1b;border-color:#fecaca"><i class="fas fa-ban"></i> Cancelada em {{ a.cancelada_em.strftime('%d/%m/%Y %H:%M') if a.cancelada_em }}: {{ a.cancelada_motivo }}</div>
+  {% elif a.situacao == 'registrada' %}<div class="ad-aviso" style="background:#ecfdf3;color:#166534;border-color:#bbf7d0"><i class="fas fa-check"></i> Admissão registrada em {{ a.registrada_em.strftime('%d/%m/%Y %H:%M') if a.registrada_em }} por {{ nome_curto(a.registrada_por_nome) }}.</div>
+  {% elif a.faltam %}<div class="ad-aviso" style="background:#fffbeb;color:#92400e;border-color:#fde68a"><i class="fas fa-triangle-exclamation"></i> Falta{{ 'm' if a.faltam|length > 1 }} {{ a.faltam|map(attribute='nome')|join(', ') }}.{% if a.cobrado_em %} Cobrado no WhatsApp em {{ a.cobrado_em.strftime('%d/%m %H:%M') }}.{% endif %}</div>{% endif %}
+
+  <div class="ad-grid">
+    <div style="display:grid;gap:16px;min-width:0">
+      <section class="ad-box">
+        <h4><i class="fas fa-id-card"></i> Dados da admissão <small>{% if a.origem == 'link' %}enviados pelo cliente{% else %}abertos pelo DP{% endif %} em {{ a.criado_em.strftime('%d/%m/%Y %H:%M') }}</small></h4>
+        <form class="ad-form" id="adForm" method="post" action="{{ url_for('dp_admissoes.salvar', aid=a.id) }}" autocomplete="off">
+          <div class="c6"><label>Nome completo</label><input class="ad-in" name="funcionario_nome" value="{{ a.funcionario_nome }}" required minlength="5" {{ '' if pode_alt and aberta else 'readonly' }}></div>
+          <div class="c2"><label>Data de admissão</label><input class="ad-in" name="data_admissao" value="{{ a.data_fmt }}" placeholder="dd/mm/aaaa" {{ '' if pode_alt and aberta else 'readonly' }}></div>
+          <div class="c2"><label>Cargo</label><input class="ad-in" name="cargo" value="{{ a.cargo or '' }}" {{ '' if pode_alt and aberta else 'readonly' }}></div>
+          <div class="c2"><label>Salário (R$)</label><input class="ad-in" name="salario" value="{{ a.salario_fmt }}" placeholder="0,00" {{ '' if pode_alt and aberta else 'readonly' }}></div>
+          <div class="c2"><label>Periculosidade</label><div class="ad-seg" data-seg="periculosidade"><button type="button" data-v="1" class="{{ 'on' if a.periculosidade == 1 }}">Sim</button><button type="button" data-v="0" class="{{ 'on' if a.periculosidade == 0 }}">Não</button></div><input type="hidden" name="periculosidade" value="{{ a.periculosidade if a.periculosidade is not none else '' }}"></div>
+          <div class="c2"><label>Entrada</label><input class="ad-in" name="escala_entrada" value="{{ a.escala_entrada or '' }}" placeholder="hh:mm" {{ '' if pode_alt and aberta else 'readonly' }}></div>
+          <div class="c2"><label>Saída</label><input class="ad-in" name="escala_saida" value="{{ a.escala_saida or '' }}" placeholder="hh:mm" {{ '' if pode_alt and aberta else 'readonly' }}></div>
+          {% set dias_on = (a.escala_dias or '').split(',') %}
+          <div class="c6"><label>Dias da semana</label><div class="ad-dias" data-dias>{% for d in DIAS %}<button type="button" data-v="{{ loop.index }}" class="{{ 'on' if loop.index|string in dias_on }}">{{ d }}</button>{% endfor %}</div></div>
+          <div class="c6"><label>Observação do DP</label><input class="ad-in" name="observacao" value="{{ a.observacao or '' }}" {{ '' if pode_alt and aberta else 'readonly' }}></div>
+          {% if pode_alt and aberta %}<div class="ad-form-pe"><span class="ad-msg" id="adMsg"></span><button type="submit" class="ad-bt ad-bt-cheio" id="adSalvar" disabled><i class="fas fa-check"></i> Salvar alterações</button></div>{% endif %}
+        </form>
+      </section>
+
+      <section class="ad-box">
+        <h4><i class="fas fa-folder-open"></i> Documentos <small>{{ a.n_entregues }} de {{ a.docs|length }} entregues{% if a.pasta_dropbox %} · <span class="ad-pasta" title="{{ a.pasta_dropbox }}"><i class="fab fa-dropbox"></i> {{ a.pasta_dropbox.split('/EMPRESAS/', 1)[-1] }}</span>{% endif %}</small></h4>
+        {% for d in a.docs %}
+        <div class="ad-dl {{ d.st if (d.st != 'falta' or d.obrig) else '' }}" data-tipo="{{ d.tipo }}">
+          <span class="ic">{% if d.st == 'ok' %}<i class="fas fa-check"></i>{% elif d.st == 'falta' and d.obrig %}!{% elif d.st == 'nao' %}–{% else %}{{ loop.index }}{% endif %}</span>
+          <div class="tx"><b>{{ d.nome }}{% if not d.obrig %} <small>· se houver</small>{% endif %}</b>
+            {% if d.st == 'ok' %}
+              {% for x in d.arquivos %}<div class="ad-arq"><a href="{{ url_for('dp_admissoes.doc_ver', did=x.id) }}" target="_blank" rel="noopener"><i class="fas fa-eye"></i> {{ x.dropbox_path.rsplit('/', 1)[-1] if x.dropbox_path else x.arquivo_nome }}</a>
+                <span class="quem">{{ (x.tamanho or 0) // 1024 }} KB · {{ x.criado_em.strftime('%d/%m %H:%M') }} · {{ 'cliente' if x.enviado_por_cliente else nome_curto(x.usuario_nome) }}</span>
+                {% if pode_exc and aberta %}<button type="button" class="ad-x" title="Tirar este arquivo da ficha" onclick="adDocExcluir({{ x.id }}, this)"><i class="fas fa-trash"></i></button>{% endif %}</div>{% endfor %}
+            {% elif d.st == 'nao' %}<small>Marcado como "não tem"</small>
+            {% else %}<small>{{ 'Falta — obrigatório para registrar' if d.obrig else d.dica }}</small>{% endif %}</div>
+          {% if aberta and pode_inc %}
+          <div class="ac">
+            <button type="button" class="ad-bt" onclick="adAnexar('{{ d.tipo }}')"><i class="fas fa-upload"></i> {{ 'Mais um' if d.st == 'ok' else 'Anexar' }}</button>
+            {% if not d.obrig and d.st != 'ok' %}<button type="button" class="ad-bt ad-bt-cinza" onclick="adNaoTem('{{ d.tipo }}', {{ 'true' if d.st == 'nao' else 'false' }})">{{ 'Afinal, tem' if d.st == 'nao' else 'Não tem' }}</button>{% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        <input type="file" id="adArq" accept="image/*,.pdf,.heic,.heif" hidden>
+      </section>
+    </div>
+
+    <div style="display:grid;gap:16px;min-width:0">
+      <section class="ad-box">
+        <h4><i class="fas fa-user"></i> Quem enviou</h4>
+        <div class="ad-quem">
+          <div><span>Nome</span>{{ a.enviado_nome or '—' }}</div>
+          <div><span>WhatsApp</span>{% if a.enviado_whats %}<a href="https://wa.me/55{{ a.enviado_whats|replace(' ', '')|replace('(', '')|replace(')', '')|replace('-', '') }}" target="_blank" rel="noopener" style="color:#15803d;font-weight:700;text-decoration:none"><i class="fab fa-whatsapp"></i> {{ a.enviado_whats }}</a>{% else %}—{% endif %}</div>
+          <div><span>E-mail</span>{{ a.enviado_email or '—' }}</div>
+        </div>
+      </section>
+      <section class="ad-box">
+        <h4><i class="fas fa-link"></i> Link da empresa</h4>
+        {% if link_url %}
+        <div class="ad-link">O cliente anexa o que falta por este link (já vai com a ficha aberta):
+          <code id="adLinkUrl">{{ link_url }}/f/{{ a.id }}</code>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="ad-bt" onclick="adCopiar(document.getElementById('adLinkUrl').textContent)"><i class="fas fa-copy"></i> Copiar</button>
+            {% if wa_cobrar %}<a class="ad-bt ad-bt-wa" href="{{ wa_cobrar }}" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i> Mandar no WhatsApp</a>{% endif %}
+          </div>
+        </div>
+        {% elif pode_alt %}
+        <div class="ad-link">Esta empresa ainda não tem link. <button type="button" class="ad-bt" style="margin-top:8px" onclick="adGerarLink()"><i class="fas fa-link"></i> Gerar o link</button></div>
+        {% else %}<div class="ad-link ad-sem">Esta empresa ainda não tem link.</div>{% endif %}
+      </section>
+      <section class="ad-box">
+        <h4><i class="fas fa-clock-rotate-left"></i> O que aconteceu</h4>
+        <ul class="ad-tl">
+          {% for e in eventos|reverse %}
+          {% set cor = {'criada': 'azul', 'documento': 'verde', 'registrada': 'verde', 'cobrada': 'amb', 'nao_tem': '', 'cancelada': 'verm', 'doc_removido': 'verm', 'editada': '', 'assumida': 'azul', 'reaberta': 'amb', 'aviso_dp': ''}.get(e.tipo, '') %}
+          {% set ico = {'criada': 'fa-paper-plane', 'documento': 'fa-file', 'registrada': 'fa-stamp', 'cobrada': 'fa-bell', 'nao_tem': 'fa-minus', 'cancelada': 'fa-ban', 'doc_removido': 'fa-trash', 'editada': 'fa-pen', 'assumida': 'fa-user', 'reaberta': 'fa-rotate-left', 'aviso_dp': 'fa-envelope'}.get(e.tipo, 'fa-circle') %}
+          <li class="{{ cor }}"><i class="fas {{ ico }}"></i><div><b>{{ e.texto }}</b><small>{{ e.por or '' }}</small></div><time>{{ e.criado_em.strftime('%d/%m %H:%M') }}</time></li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+{% if pode_exc and aberta %}
+<div class="am-fundo" id="amCancelar" onclick="if (event.target === this) this.classList.remove('on')">
+  <div class="am" role="dialog" aria-modal="true" style="width:min(480px,100%)">
+    <div class="am-cab" style="background:linear-gradient(120deg,#991b1b,#dc2626)"><div><b>Cancelar esta ficha</b><small>A ficha sai de "em andamento". O cliente vê que foi cancelada e o motivo. Os arquivos ficam na pasta.</small></div>
+      <button type="button" class="am-x" onclick="document.getElementById('amCancelar').classList.remove('on')" aria-label="Fechar">&times;</button></div>
+    <div class="am-corpo">
+      <label style="display:block;font-size:12px;font-weight:800;color:#475569;margin-bottom:5px">MOTIVO (o cliente lê)</label>
+      <input class="ad-in" id="amMotivo" placeholder="Ex.: a empresa desistiu da contratação">
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="ad-bt" onclick="document.getElementById('amCancelar').classList.remove('on')">Voltar</button><button type="button" class="ad-bt ad-bt-verm" onclick="adCancelar()"><i class="fas fa-ban"></i> Cancelar a ficha</button></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+<div class="ad-toast" id="adToast"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var AID = {{ a.id }}, BASE = {{ url_for('dp_admissoes.detalhe', aid=a.id)|tojson }};
+function adToast(m) { var t = document.getElementById('adToast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 2800); }
+function post(url, fd) { return fetch(url, {method: 'POST', body: fd || new FormData(), headers: {'X-Requested-With': 'fetch'}}).then(function (r) { return r.json(); }); }
+function adCopiar(txt) { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { adToast('Copiado.'); }, function () { var i = document.createElement('input'); i.value = txt; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); adToast('Copiado.'); }); }
+function adAssumir() { post(BASE + '/assumir').then(function (j) { if (j.ok) location.reload(); else adToast(j.erro || 'Não deu.'); }); }
+function adCobrar() {
+  var w = window.open('', '_blank');
+  post(BASE + '/cobrar').then(function (j) { if (!j.ok) { if (w) w.close(); adToast(j.erro || 'Não deu.'); return; } if (w) w.location = j.wa; else window.open(j.wa, '_blank'); setTimeout(function () { location.reload(); }, 800); }).catch(function () { if (w) w.close(); adToast('Sem conexão.'); });
+}
+function adRegistrar(forcar) {
+  post(BASE + '/registrar', forcar ? (function () { var f = new FormData(); f.append('forcar', '1'); return f; })() : null).then(function (j) {
+    if (j.ok) { adToast('Admissão registrada.'); setTimeout(function () { location.reload(); }, 500); return; }
+    if (!forcar && /falta/i.test(j.erro || '') && confirm(j.erro + '\n\nRegistrar mesmo assim? Fica anotado que faltava documento.')) return adRegistrar(true);
+    adToast(j.erro || 'Não deu.');
+  });
+}
+function adReabrir() { post(BASE + '/reabrir').then(function (j) { if (j.ok) location.reload(); else adToast(j.erro || 'Não deu.'); }); }
+function amCancelarAbrir() { document.getElementById('amCancelar').classList.add('on'); setTimeout(function () { document.getElementById('amMotivo').focus(); }, 50); }
+function adCancelar() { var f = new FormData(); f.append('motivo', document.getElementById('amMotivo').value); post(BASE + '/cancelar', f).then(function (j) { if (j.ok) location.reload(); else adToast(j.erro || 'Não deu.'); }); }
+function adGerarLink() { post(BASE + '/link').then(function (j) { if (j.ok) location.reload(); else adToast('Não deu.'); }); }
+var adTipo = null, adArq = document.getElementById('adArq');
+function adAnexar(tipo) { adTipo = tipo; if (adArq) { adArq.value = ''; adArq.click(); } }
+if (adArq) adArq.addEventListener('change', function () {
+  if (!adArq.files.length || !adTipo) return;
+  var f = new FormData(); f.append('tipo', adTipo); f.append('arquivo', adArq.files[0], adArq.files[0].name);
+  adToast('Enviando…');
+  post(BASE + '/doc', f).then(function (j) { if (j.ok) { adToast('Documento guardado.'); setTimeout(function () { location.reload(); }, 400); } else adToast(j.erro || 'Não deu.'); }).catch(function () { adToast('Sem conexão.'); });
+});
+function adNaoTem(tipo, desfazer) { var f = new FormData(); f.append('tipo', tipo); if (desfazer) f.append('desfazer', '1'); post(BASE + '/naotem', f).then(function (j) { if (j.ok) location.reload(); else adToast(j.erro || 'Não deu.'); }); }
+function adDocExcluir(did, b) {
+  if (!confirm('Tirar este arquivo da ficha? Ele continua na pasta do Dropbox.')) return;
+  post({{ url_for('dp_admissoes.index')|tojson }} + 'doc/' + did + '/excluir').then(function (j) { if (j.ok) location.reload(); else adToast('Não deu.'); });
+}
+(function () {
+  var f = document.getElementById('adForm'), bt = document.getElementById('adSalvar'), msg = document.getElementById('adMsg');
+  if (!f) return;
+  var podeEditar = !!bt;
+  f.querySelectorAll('[data-seg]').forEach(function (seg) {
+    var hid = f.querySelector('input[name="' + seg.dataset.seg + '"]');
+    seg.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { if (!podeEditar) return; seg.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); hid.value = b.dataset.v; mudou(); }); });
+  });
+  f.querySelector('[data-dias]').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && podeEditar) { b.classList.toggle('on'); mudou(); } });
+  f.addEventListener('input', mudou);
+  function mudou() { if (bt) { bt.disabled = false; msg.textContent = ''; } }
+  f.addEventListener('submit', function (e) {
+    e.preventDefault(); if (!bt) return;
+    var fd = new FormData(f); fd.append('escala_dias', ''); f.querySelectorAll('[data-dias] button.on').forEach(function (b) { fd.append('escala_dias', b.dataset.v); });
+    bt.disabled = true;
+    post(f.action, fd).then(function (j) {
+      if (!j.ok) { msg.textContent = j.erro || 'Não deu para salvar.'; msg.style.color = '#b91c1c'; bt.disabled = false; return; }
+      msg.style.color = '#15803d'; msg.textContent = j.mudou && j.mudou.length ? 'Salvo: ' + j.mudou.join(', ') + '.' : 'Nada mudou.';
+    }).catch(function () { msg.textContent = 'Sem conexão.'; msg.style.color = '#b91c1c'; bt.disabled = false; });
+  });
+})();
+</script>
+{% endblock %}

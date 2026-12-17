@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Links das empresas - Admissões - Qualicontax{% endblock %}
+{% block content %}
+{% include 'dp/_adm_css.html' %}
+{% set pode_alt = pode_rota('dp_admissoes.link_gerar') %}
+{% set pode_exc = pode_rota('dp_admissoes.link_desativar') %}
+<nav class="nav-fiscal" aria-label="DP"><div class="nav-fiscal-track">
+  <a class="nff-tab" href="{{ url_for('dp_admissoes.index') }}">ADMISSÕES</a>
+  <a class="nff-tab active" href="{{ url_for('dp_admissoes.links') }}">LINKS DAS EMPRESAS</a>
+</div></nav>
+{% set com = empresas|selectattr('token')|list|length %}
+<div class="ef-hero"><div class="ef-hero-inner ef-hero-head">
+  <div><h1 class="ef-hero-title">Links das empresas</h1>
+    <p class="ef-hero-sub">Cada empresa tem um link fixo para preencher a ficha de admissão e anexar os documentos, sem senha. {{ com }} de {{ empresas|length }} empresas já têm o link.</p></div>
+  <form class="ef-hero-actions" method="get" style="margin:0">
+    <div class="ad-busca" style="background:#fff"><i class="fas fa-search" style="color:#94a3b8"></i><input name="q" value="{{ busca }}" placeholder="Empresa, número ou CNPJ"></div>
+  </form>
+</div></div>
+<div class="ef-body">
+  <div class="ad-aviso"><i class="fas fa-circle-info"></i> O link identifica a empresa: quem o tem preenche fichas em nome dela. Mande para o responsável da empresa, não publique. Se vazar, desligue e gere outro.</div>
+  <div class="tbl-card">
+    <div class="tbl-scroll tbl-solta">
+      <table class="tbl ad-ltab">
+        <thead><tr><th class="num">Nº</th><th>Empresa</th><th>Link</th><th>Uso</th><th>Fichas</th><th></th></tr></thead>
+        <tbody>
+        {% for e in empresas %}
+        <tr data-cid="{{ e.id }}">
+          <td class="num" data-label="Nº">{{ e.numero_cliente or '—' }}</td>
+          <td data-label="Empresa"><span class="forte">{{ e.nome_razao_social }}</span><span class="apoio mono">{{ e.cpf_cnpj }}</span></td>
+          <td data-label="Link" class="cel-link">{% if e.token %}<span class="ad-url">{{ APP_URL }}/a/{{ e.token }}</span>{% else %}<span class="ad-sem">ainda sem link</span>{% endif %}</td>
+          <td data-label="Uso" class="cel-uso">{% if e.token %}{{ e.acessos }} acesso{{ 's' if e.acessos != 1 }}{% if e.ultimo_acesso_em %}<span class="apoio">último {{ e.ultimo_acesso_em.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}{% else %}<span class="vazio">—</span>{% endif %}</td>
+          <td data-label="Fichas">{% if e.fichas %}{{ e.fichas }}{% if e.abertas %} <span class="apoio">· {{ e.abertas }} em andamento</span>{% endif %}{% else %}<span class="vazio">—</span>{% endif %}</td>
+          <td class="acoes"><span class="lst-c-act cel-ac">
+            {% if e.token %}
+              <button type="button" class="lst-act" title="Copiar o link" onclick="lkCopiar(this, '{{ APP_URL }}/a/{{ e.token }}')"><i class="fas fa-copy"></i></button>
+              <a class="lst-act" title="Mandar pelo WhatsApp" style="color:#15803d" target="_blank" rel="noopener" href="{{ wa_link('', texto_whats(e.nome_razao_social, e.token)) }}"><i class="fab fa-whatsapp"></i></a>
+              {% if pode_exc %}<button type="button" class="lst-act lst-act-del" title="Desligar este link" onclick="lkDesligar({{ e.id }}, this)"><i class="fas fa-link-slash"></i></button>{% endif %}
+            {% elif pode_alt %}
+              <button type="button" class="ad-bt" style="min-height:32px;font-size:12.5px;padding:0 10px" onclick="lkGerar({{ e.id }}, this)"><i class="fas fa-link"></i> Gerar link</button>
+            {% else %}<span class="vazio">—</span>{% endif %}
+          </span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="vazio" style="text-align:center;padding:30px">Nenhuma empresa com "{{ busca }}".</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="ad-toast" id="adToast"></div>
+{% endblock %}
+{% block extra_js %}
+{% set pode_alt = pode_rota('dp_admissoes.link_gerar') %}{% set pode_exc = pode_rota('dp_admissoes.link_desativar') %}{# o set do content não chega aqui #}
+<script>
+function adToast(m) { var t = document.getElementById('adToast'); t.textContent = m; t.classList.add('on'); setTimeout(function () { t.classList.remove('on'); }, 2600); }
+function lkCopiar(b, url) {
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { adToast('Link copiado.'); }, function () {
+    var i = document.createElement('input'); i.value = url; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); adToast('Link copiado.');
+  });
+}
+function lkGerar(cid, b) {
+  b.disabled = true;
+  fetch('{{ url_for("dp_admissoes.links") }}/' + cid + '/gerar', {method: 'POST', headers: {'X-Requested-With': 'fetch'}}).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) { adToast(j.erro || 'Não deu.'); b.disabled = false; return; }
+    var tr = b.closest('tr');
+    tr.querySelector('.cel-link').innerHTML = '<span class="ad-url">' + j.url + '</span>';
+    tr.querySelector('.cel-uso').innerHTML = '0 acessos';
+    tr.querySelector('.cel-ac').innerHTML = '<button type="button" class="lst-act" title="Copiar o link" onclick="lkCopiar(this, \'' + j.url + '\')"><i class="fas fa-copy"></i></button>'
+      + '<a class="lst-act" title="Mandar pelo WhatsApp" style="color:#15803d" target="_blank" rel="noopener" href="' + j.wa + '"><i class="fab fa-whatsapp"></i></a>'
+      {% if pode_exc %}+ '<button type="button" class="lst-act lst-act-del" title="Desligar este link" onclick="lkDesligar(' + cid + ', this)"><i class="fas fa-link-slash"></i></button>'{% endif %};
+    lkCopiar(null, j.url);
+  }).catch(function () { adToast('Sem conexão.'); b.disabled = false; });
+}
+function lkDesligar(cid, b) {
+  if (!confirm('Desligar o link desta empresa? Quem tiver o link antigo não consegue mais abrir. Você pode gerar outro depois.')) return;
+  fetch('{{ url_for("dp_admissoes.links") }}/' + cid + '/desativar', {method: 'POST', headers: {'X-Requested-With': 'fetch'}}).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) { adToast('Não deu.'); return; }
+    var tr = b.closest('tr'); tr.querySelector('.cel-link').innerHTML = '<span class="ad-sem">link desligado</span>'; tr.querySelector('.cel-uso').innerHTML = '<span class="vazio">—</span>';
+    tr.querySelector('.cel-ac').innerHTML = {% if pode_alt %}'<button type="button" class="ad-bt" style="min-height:32px;font-size:12.5px;padding:0 10px" onclick="lkGerar(' + cid + ', this)"><i class="fas fa-link"></i> Gerar link</button>'{% else %}''{% endif %};
+    adToast('Link desligado.');
+  });
+}
+</script>
+{% endblock %}

@@ -64,6 +64,7 @@ BLUEPRINTS_PUBLICOS = {
     'proposta',          # aceite do orçamento pelo cliente (token na URL + código por e-mail; 21/11/2026)
     'acordo_assinatura', # assinatura do termo de acordo de dívida (token na URL + CPF + código por e-mail; 26/11/2026)
     'verifica',          # "Este e-mail é da Qualicontax?" — página do link de todo e-mail a cliente (código único na URL; 27/11/2026)
+    'admissao',          # ficha de admissão pelo link da empresa, /a/<token> (token da empresa na URL; 16/12/2026)
 }
 ENDPOINTS_PUBLICOS = {'static', 'health'}
 
@@ -181,6 +182,27 @@ MAPA = {
     'grupos.remover_cliente':          'grupos.alterar',
     'ramos_atividade.index':           'cadastros.tabelas',
     'ramos_atividade.detalhes':        'cadastros.tabelas',
+    # DP › Admissões (16/12/2026): a ficha de admissão pelo link da empresa. Ver = abrir, ver documento, links;
+    # Incluir = abrir ficha à mão, anexar, "não tem"; Alterar = corrigir, assumir, cobrar, registrar, reabrir, gerar link;
+    # Excluir = cancelar ficha, tirar documento, desligar link. O módulo DP abre para quem tem o DP antigo OU esta tela.
+    'modulos.dp':                      ('modulos.dp', 'dp.admissoes'),
+    'dp_admissoes.index':              'dp.admissoes',
+    'dp_admissoes.detalhe':            'dp.admissoes',
+    'dp_admissoes.doc_ver':            'dp.admissoes',
+    'dp_admissoes.links':              'dp.admissoes',
+    'dp_admissoes.nova':               'dp.admissoes.incluir',
+    'dp_admissoes.doc_dp':             'dp.admissoes.incluir',
+    'dp_admissoes.naotem_dp':          'dp.admissoes.incluir',
+    'dp_admissoes.salvar':             'dp.admissoes.alterar',
+    'dp_admissoes.assumir':            'dp.admissoes.alterar',
+    'dp_admissoes.cobrar':             'dp.admissoes.alterar',
+    'dp_admissoes.registrar_adm':      'dp.admissoes.alterar',
+    'dp_admissoes.reabrir':            'dp.admissoes.alterar',
+    'dp_admissoes.link_gerar':         'dp.admissoes.alterar',
+    'dp_admissoes.link_da_ficha':      'dp.admissoes.alterar',
+    'dp_admissoes.cancelar':           'dp.admissoes.excluir',
+    'dp_admissoes.doc_excluir':        'dp.admissoes.excluir',
+    'dp_admissoes.link_desativar':     'dp.admissoes.excluir',
     'ramos_atividade.novo':            'cadastros.tabelas.incluir',
     'ramos_atividade.editar':          'cadastros.tabelas.alterar',
     'ramos_atividade.deletar':         'cadastros.tabelas.excluir',

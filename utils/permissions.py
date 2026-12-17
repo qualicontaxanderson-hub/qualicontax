@@ -237,6 +237,11 @@ DEPARTAMENTOS_PERMISSOES = [
     ]},
     {'grupo': 'DP / Legalização', 'sigla': 'DP', 'cor': 'dp', 'telas': [
         {'id': 'dp', 'nome': 'DP', 'ver': ('modulos.dp', 'abrir')},
+        {'id': 'adm', 'nome': 'Admissões',                       # 16/12/2026: ficha de admissão pelo link da empresa
+         'ver': ('dp.admissoes', 'fichas, documentos e links das empresas'),
+         'inc': ('dp.admissoes.incluir', 'abrir ficha à mão e anexar documento'),
+         'alt': ('dp.admissoes.alterar', 'corrigir, assumir, cobrar, registrar e gerar o link'),
+         'exc': [('dp.admissoes.excluir', 'cancelar ficha, tirar documento e desligar o link')]},
         {'id': 'leg', 'nome': 'Legalização', 'ver': ('modulos.legalizacao', 'abrir')},
         {'id': 'ana', 'nome': 'Análise', 'ver': ('modulos.analise', 'abrir')},
     ]},

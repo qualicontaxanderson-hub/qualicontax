@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{ l.nome_razao_social }} · Admissão de funcionário</title>
+{# Página PÚBLICA da ficha de admissão (16/12/2026): o cliente abre pelo link da empresa (/a/<token>), preenche,
+   anexa pelo celular e acompanha. Modelo aprovado print a print (mk_adm_vazia/recebida/completa). Sem Font Awesome:
+   os ícones são números e ✓/!. #}
+<style>
+  :root { --verde:#1e4d2b; --verde2:#2f8f3e; --verde-f:#f3f8f4; --tinta:#1f2933; --cinza:#667085; --linha:#e4ebe6; --ambar:#b45309; --verm:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#eef3ee; color:var(--tinta); font:16px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust:100%; }
+  .pg { max-width:560px; margin:0 auto; padding:14px 14px 40px; }
+  .topo { display:flex; align-items:center; gap:12px; padding:6px 2px 14px; }
+  .topo img { height:48px; width:auto; }
+  .topo b { display:block; font-size:17px; color:var(--verde); }
+  .topo small { color:var(--cinza); font-size:13px; }
+  .card { background:#fff; border:1px solid var(--linha); border-radius:16px; padding:16px; margin-bottom:12px; box-shadow:0 1px 2px rgba(30,77,43,.05); }
+  .cab { background:var(--verde); color:#fff; border:0; }
+  .cab .cli { font-size:13px; opacity:.85; margin-bottom:2px; }
+  .cab .nome { font-size:19px; font-weight:800; line-height:1.25; }
+  .cab .comp { font-size:14px; opacity:.9; margin-top:4px; }
+  .pill { display:inline-block; padding:5px 12px; border-radius:999px; font-weight:800; font-size:13.5px; background:#fff; color:var(--verde); margin-top:12px; }
+  .pill.falta { background:#fde68a; color:#78350f; } .pill.ok { background:#bbf7d0; color:#14532d; } .pill.off { background:#e2e8f0; color:#334155; }
+  .passos { display:flex; gap:6px; margin-top:14px; }
+  .passos span { flex:1; height:6px; border-radius:6px; background:rgba(255,255,255,.3); }
+  .passos span.on { background:#fff; }
+  h2 { margin:0 0 4px; font-size:12.5px; text-transform:uppercase; letter-spacing:.6px; color:var(--cinza); font-weight:800; }
+  h2 + p { margin:0 0 12px; color:var(--cinza); font-size:14px; }
+  label.c { display:block; font-size:13px; font-weight:700; color:#344054; margin:12px 0 5px; }
+  label.c small { font-weight:500; color:var(--cinza); }
+  .in { width:100%; min-height:48px; padding:10px 12px; border:1.5px solid #d0d5dd; border-radius:12px; font:inherit; font-size:16px; background:#fff; }
+  .in:focus { outline:none; border-color:var(--verde2); box-shadow:0 0 0 3px #dcfce7; }
+  .in.erro { border-color:var(--verm); }
+  .dois { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .seg { display:flex; gap:8px; }
+  .seg button { flex:1; min-height:46px; border:1.5px solid #d0d5dd; background:#fff; border-radius:12px; font:inherit; font-size:15px; font-weight:700; color:#344054; }
+  .seg button.on { background:var(--verde-f); border-color:var(--verde2); color:var(--verde); }
+  .dias { display:flex; gap:6px; flex-wrap:wrap; }
+  .dias button { min-width:44px; min-height:40px; border:1.5px solid #d0d5dd; background:#fff; border-radius:10px; font:inherit; font-size:14px; font-weight:700; color:#344054; }
+  .dias button.on { background:var(--verde); border-color:var(--verde); color:#fff; }
+  .doc { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px dashed var(--linha); }
+  .doc:last-child { border-bottom:0; }
+  .doc .ic { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; flex:0 0 auto; background:#f1f5f9; color:#64748b; font-weight:800; font-size:16px; }
+  .doc.ok .ic { background:#dcfce7; color:#15803d; }
+  .doc.falta .ic { background:#fef3c7; color:#b45309; }
+  .doc.env .ic { background:#dbeafe; color:#1d4ed8; }
+  .doc .tx { flex:1; min-width:0; }
+  .doc .tx b { display:block; font-size:15px; }
+  .doc .tx small { display:block; color:var(--cinza); font-size:13px; }
+  .doc .tx small.ok { color:#15803d; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .doc .tx small.erro { color:var(--verm); font-weight:600; }
+  .doc .ac { display:flex; gap:6px; flex:0 0 auto; }
+  .bt { min-height:40px; padding:0 14px; border-radius:10px; border:1.5px solid #cfe3d4; background:#fff; color:var(--verde); font:inherit; font-size:14px; font-weight:800; display:inline-flex; align-items:center; gap:7px; cursor:pointer; }
+  .bt.cheio { background:var(--verde); border-color:var(--verde); color:#fff; }
+  .bt.cinza { color:#64748b; border-color:#e2e8f0; font-weight:600; }
+  .bt svg { width:17px; height:17px; }
+  .bt[disabled] { opacity:.5; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:56px; padding:12px 16px; border-radius:14px; border:2px solid var(--verde); background:var(--verde); color:#fff; font:inherit; font-size:17px; font-weight:800; cursor:pointer; text-decoration:none; }
+  .btn.sec { background:#fff; color:var(--verde); border-color:#cfe3d4; font-weight:700; font-size:15.5px; min-height:50px; }
+  .btn[disabled] { opacity:.6; }
+  .dica { font-size:13.5px; color:var(--cinza); margin:10px 0 0; line-height:1.4; }
+  .aviso { padding:14px 16px; border-radius:14px; font-size:15px; line-height:1.45; }
+  .aviso b { display:block; margin-bottom:4px; }
+  .aviso.pago { background:#dcfce7; color:#14532d; } .aviso.falta { background:#fef3c7; color:#78350f; } .aviso.off { background:#e2e8f0; color:#334155; }
+  .aviso.erro { background:#fef2f2; color:#991b1b; display:none; } .aviso.erro.on { display:block; }
+  .resumo { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px dashed var(--linha); font-size:15px; }
+  .resumo:last-child { border-bottom:0; }
+  .resumo span { color:var(--cinza); } .resumo b { text-align:right; }
+  .rod { text-align:center; color:var(--cinza); font-size:13px; margin-top:18px; line-height:1.6; }
+  .rod b { display:block; color:var(--verde); font-size:14.5px; font-weight:800; }
+  .lgpd { font-size:12.5px; color:var(--cinza); line-height:1.45; margin-top:10px; }
+  .outras a { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px dashed var(--linha); color:var(--tinta); text-decoration:none; font-size:15px; }
+  .outras a:last-child { border-bottom:0; } .outras a small { color:var(--cinza); font-size:13px; display:block; }
+  .outras .pill { margin:0; font-size:12.5px; padding:4px 10px; flex:0 0 auto; }
+  .prog { position:fixed; inset:0; background:rgba(15,23,42,.6); display:none; align-items:center; justify-content:center; padding:20px; z-index:50; }
+  .prog.on { display:flex; }
+  .prog > div { background:#fff; border-radius:16px; padding:22px 20px; width:min(360px, 100%); text-align:center; }
+  .prog b { display:block; font-size:16px; margin-bottom:6px; } .prog small { color:var(--cinza); font-size:13.5px; }
+  .barra { height:8px; background:#e2e8f0; border-radius:8px; overflow:hidden; margin-top:14px; } .barra i { display:block; height:100%; width:0; background:var(--verde2); transition:width .3s; }
+  .toast { position:fixed; left:50%; bottom:22px; transform:translate(-50%, 16px); background:#111827; color:#fff; padding:11px 18px; border-radius:12px; font-size:14px; opacity:0; pointer-events:none; transition:.2s; z-index:60; max-width:90vw; }
+  .toast.on { opacity:1; transform:translate(-50%, 0); }
+  input[type=file] { display:none; }
+  @media (max-width:480px) {
+    .doc { flex-wrap:wrap; }
+    .doc .tx { flex:1 1 0; }
+    .doc .ac { flex-basis:100%; padding-left:52px; }
+    .doc .ac .bt { flex:1; justify-content:center; }
+  }
+  @media (min-width:600px) { .pg { padding-top:28px; } }
+</style>
+</head>
+<body>
+{% set SVG_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4-4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>' %}
+<div class="pg">
+  <div class="topo">
+    <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Qualicontax">
+    <div><b>Qualicontax Assessoria Contábil</b><small>Admissão de funcionário</small></div>
+  </div>
+
+  <div class="card cab">
+    <div class="cli">Ficha de admissão da empresa</div>
+    <div class="nome">{{ l.nome_razao_social }}</div>
+    <div class="comp">CNPJ {{ l.cpf_cnpj }}</div>
+    {% if estado == 'recibo' %}
+      {% if a.situacao == 'registrada' %}<span class="pill ok">Admissão registrada</span>
+      {% elif a.situacao == 'cancelada' %}<span class="pill off">Ficha cancelada</span>
+      {% elif a.faltam %}<span class="pill falta">Recebida · falta{{ 'm' if a.faltam|length > 1 }} {{ a.faltam|length }} documento{{ 's' if a.faltam|length > 1 }}</span>
+      {% else %}<span class="pill ok">Recebida · documentos completos</span>{% endif %}
+      <div class="passos"><span class="on"></span><span class="on"></span><span class="{{ 'on' if not a.faltam or a.situacao == 'registrada' }}"></span></div>
+    {% else %}<span class="pill">Preencha e anexe os documentos</span>
+      <div class="passos"><span class="on"></span><span></span><span></span></div>{% endif %}
+  </div>
+
+  {% if estado == 'recibo' %}
+    {% if a.situacao == 'registrada' %}
+    <div class="card aviso pago"><b>Admissão registrada.</b>O Departamento Pessoal da Qualicontax registrou a admissão de <b style="display:inline">{{ a.funcionario_nome }}</b>{% if a.registrada_em %} em {{ a.registrada_em.strftime('%d/%m/%Y') }}{% endif %}. Esta ficha está encerrada.</div>
+    {% elif a.situacao == 'cancelada' %}
+    <div class="card aviso off"><b>Esta ficha foi cancelada pelo escritório.</b>{{ a.cancelada_motivo }}. Se precisar, abra uma ficha nova pelo <a href="{{ url_for('admissao.pagina', token=token) }}">link da empresa</a>.</div>
+    {% elif a.faltam %}
+    <div class="card aviso falta"><b>Recebemos a ficha. Ainda falta{{ 'm' if a.faltam|length > 1 }} {{ a.faltam|length }} documento{{ 's' if a.faltam|length > 1 }}.</b>Pode mandar o que falta por este mesmo link, a qualquer hora. A admissão só é registrada com todos os documentos obrigatórios.</div>
+    {% else %}
+    <div class="card aviso pago"><b>Tudo certo! Ficha e documentos recebidos.</b>O Departamento Pessoal da Qualicontax já está com tudo para registrar a admissão de <b style="display:inline">{{ a.funcionario_nome }}</b>. Se precisar de algo mais, falamos com você pelo WhatsApp.</div>
+    {% endif %}
+    <div class="card">
+      <h2>O que você enviou</h2>
+      <div class="resumo"><span>Funcionário</span><b>{{ a.funcionario_nome }}</b></div>
+      <div class="resumo"><span>Admissão em</span><b>{{ a.data_fmt or '—' }}</b></div>
+      <div class="resumo"><span>Cargo · salário</span><b>{{ a.cargo or '—' }} · {% if a.salario_fmt %}R$ {{ a.salario_fmt }}{% else %}—{% endif %}</b></div>
+      <div class="resumo"><span>Escala</span><b>{{ a.escala_fmt or '—' }}</b></div>
+      <div class="resumo"><span>Periculosidade</span><b>{{ {1: 'Sim', 0: 'Não'}.get(a.periculosidade, '—') }}</b></div>
+      <div class="resumo"><span>Enviado por</span><b>{{ a.enviado_nome or '—' }} · {{ a.criado_em.strftime('%d/%m %H:%M') }}</b></div>
+    </div>
+    <div class="card">
+      <h2>Documentos</h2>
+      {% if a.situacao == 'aberta' %}<p>Pode tirar foto com o celular. Se mandar de novo, o escritório vê os dois arquivos.</p>{% endif %}
+      {% for d in a.docs %}
+      <div class="doc {{ d.st if (d.st != 'falta' or d.obrig) else '' }}" data-tipo="{{ d.tipo }}" data-obrig="{{ 1 if d.obrig else 0 }}">
+        <span class="ic">{% if d.st == 'ok' %}✓{% elif d.st == 'falta' and d.obrig %}!{% else %}{{ loop.index }}{% endif %}</span>
+        <div class="tx"><b>{{ d.nome }}{% if not d.obrig %} <small style="display:inline;color:#94a3b8">· se houver</small>{% endif %}</b>
+          {% if d.st == 'ok' %}<small class="ok">{% for x in d.arquivos %}{{ x.dropbox_path.rsplit('/', 1)[-1] if x.dropbox_path else x.arquivo_nome }}{{ ', ' if not loop.last }}{% endfor %}</small>
+          {% elif d.st == 'nao' %}<small>Marcado como "não tem"</small>
+          {% else %}<small>{{ 'Falta enviar' if d.obrig else d.dica }}</small>{% endif %}</div>
+        {% if a.situacao == 'aberta' %}
+        <div class="ac">
+          {% if d.st == 'ok' %}<button type="button" class="bt cinza" data-anexar>Mandar outro</button>
+          {% else %}<button type="button" class="bt {{ 'cheio' if d.obrig }}" data-anexar>{{ SVG_UP|safe }}Anexar</button>
+            {% if not d.obrig %}<button type="button" class="bt cinza" data-naotem="{{ '0' if d.st == 'nao' else '1' }}">{{ 'Afinal, tem' if d.st == 'nao' else 'Não tem' }}</button>{% endif %}{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <a class="btn sec" href="{{ url_for('admissao.pagina', token=token) }}">Abrir outra ficha de admissão</a>
+  {% else %}
+  <form id="f" autocomplete="off" novalidate>
+  <div class="card aviso erro" id="erroGeral"></div>
+  <div class="card">
+    <h2>1. Quem está sendo admitido</h2>
+    <p>Os dados que o escritório precisa para registrar. O que não souber agora pode mandar depois.</p>
+    <label class="c" for="nome">Nome completo do funcionário</label>
+    <input class="in" id="nome" name="funcionario_nome" placeholder="Como está no RG" autocapitalize="words" required>
+    <div class="dois">
+      <div><label class="c" for="data">Data de admissão</label><input class="in" id="data" name="data_admissao" inputmode="numeric" placeholder="dd/mm/aaaa"></div>
+      <div><label class="c" for="sal">Salário <small>(R$)</small></label><input class="in" id="sal" name="salario" inputmode="decimal" placeholder="0,00"></div>
+    </div>
+    <label class="c" for="cargo">Cargo</label>
+    <input class="in" id="cargo" name="cargo" placeholder="Ex.: frentista, auxiliar administrativo">
+    <label class="c">Tem periculosidade? <small>(trabalha com combustível, eletricidade, altura…)</small></label>
+    <div class="seg" id="seg"><button type="button" data-v="1">Sim</button><button type="button" data-v="0">Não</button></div>
+    <input type="hidden" name="periculosidade" id="peric">
+    <label class="c">Escala de trabalho</label>
+    <div class="dois">
+      <div><input class="in" name="escala_entrada" placeholder="Entrada (hh:mm)" inputmode="numeric" aria-label="Horário de entrada"></div>
+      <div><input class="in" name="escala_saida" placeholder="Saída (hh:mm)" inputmode="numeric" aria-label="Horário de saída"></div>
+    </div>
+    <label class="c">Dias da semana</label>
+    <div class="dias" id="dias">{% for d in DIAS %}<button type="button" data-v="{{ loop.index }}">{{ d }}</button>{% endfor %}</div>
+  </div>
+
+  <div class="card">
+    <h2>2. Documentos</h2>
+    <p>Pode tirar foto com o celular. Precisa estar legível, frente e verso quando houver.</p>
+    {% for d in DOCS %}
+    <div class="doc" data-tipo="{{ d.tipo }}" data-obrig="{{ 1 if d.obrig else 0 }}">
+      <span class="ic">{{ loop.index }}</span>
+      <div class="tx"><b>{{ d.nome }}{% if not d.obrig %} <small style="display:inline;color:#94a3b8">· se houver</small>{% endif %}</b><small>{{ d.dica }}</small></div>
+      <div class="ac">
+        <button type="button" class="bt {{ 'cheio' if d.obrig }}" data-anexar>{{ SVG_UP|safe }}Anexar</button>
+        {% if not d.obrig %}<button type="button" class="bt cinza" data-naotem="1">Não tem</button>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2>3. Quem está enviando</h2>
+    <p>Para a Qualicontax falar com você se faltar algo.</p>
+    <label class="c" for="quem">Seu nome</label>
+    <input class="in" id="quem" name="enviado_nome" autocapitalize="words" required>
+    <div class="dois">
+      <div><label class="c" for="whats">WhatsApp</label><input class="in" id="whats" name="enviado_whats" inputmode="tel" placeholder="(11) 9…"></div>
+      <div><label class="c" for="mail">E-mail <small>(opcional)</small></label><input class="in" id="mail" name="enviado_email" inputmode="email"></div>
+    </div>
+  </div>
+
+  <button type="submit" class="btn" id="enviar">Enviar para a Qualicontax</button>
+  <p class="dica">Pode enviar com o que tem agora. O que faltar você manda depois por este mesmo link.</p>
+  <p class="lgpd">Os documentos vão direto para a pasta da sua empresa no escritório e são usados só para registrar a admissão (eSocial, contrato de trabalho e folha).</p>
+  </form>
+
+  {% if fichas %}
+  <div class="card outras">
+    <h2>Fichas já enviadas por esta empresa</h2>
+    <p>Toque para ver ou completar os documentos.</p>
+    {% for x in fichas %}
+    <a href="{{ url_for('admissao.ficha', token=token, aid=x.id) }}"><span>{{ x.funcionario_nome }}<small>{{ 'admissão em ' ~ x.data_fmt if x.data_fmt else 'enviada em ' ~ x.criado_em.strftime('%d/%m') }}</small></span>
+      {% if x.situacao == 'registrada' %}<span class="pill ok">Registrada</span>{% elif x.situacao == 'cancelada' %}<span class="pill off">Cancelada</span>{% elif x.faltam %}<span class="pill falta">Falta{{ 'm' if x.faltam|length > 1 }} {{ x.faltam|length }}</span>{% else %}<span class="pill ok">Completa</span>{% endif %}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  <div class="rod"><b>Departamento Pessoal · Qualicontax</b>Dúvidas: dp@qualicontax.com.br. Este link é só da sua empresa, não repasse.</div>
+</div>
+<input type="file" id="arq" accept="image/*,.pdf,.heic,.heif">
+<div class="prog" id="prog"><div><b id="progT">Enviando…</b><small id="progS"></small><div class="barra"><i id="progB"></i></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+  var ESTADO = {{ estado|tojson }};
+  var URL_ENVIAR = {{ url_for('admissao.enviar', token=token)|tojson }};
+  var URL_FICHA = {{ (url_for('admissao.ficha', token=token, aid=a.id) if a else '')|tojson }};
+  var fila = {};            // tipo -> [File]  (estado 'nova': guarda até criar a ficha)
+  var naoTem = {};          // tipo -> true
+  var alvo = null;          // .doc que pediu o arquivo
+  var arq = document.getElementById('arq');
+  var AVISA_T;
+
+  function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 3000); }
+  function prog(on, t, s, pct) { var p = document.getElementById('prog'); p.classList.toggle('on', !!on); if (t) document.getElementById('progT').textContent = t; document.getElementById('progS').textContent = s || ''; document.getElementById('progB').style.width = (pct || 0) + '%'; }
+
+  // Fotos grandes do celular (4-12 MB) viram JPEG de até 2000 px antes de subir; PDF e HEIC vão como estão.
+  function encolher(file) {
+    return new Promise(function (res) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 900 * 1024) return res(file);
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var M = 2000, w = img.width, h = img.height, k = Math.min(1, M / Math.max(w, h));
+        var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(function (b) { res(b && b.size < file.size ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', {type: 'image/jpeg'}) : file); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); res(file); };
+      img.src = url;
+    });
+  }
+
+  function subir(urlDoc, tipo, file) {
+    return encolher(file).then(function (f) {
+      var fd = new FormData(); fd.append('tipo', tipo); fd.append('arquivo', f, f.name);
+      return fetch(urlDoc, {method: 'POST', body: fd}).then(function (r) { return r.json().catch(function () { return {ok: false, erro: 'O servidor não respondeu (' + r.status + ').'}; }); });
+    });
+  }
+
+  function marcaDoc(el, st, txt) {
+    el.classList.remove('ok', 'falta', 'env'); if (st) el.classList.add(st);
+    var ic = el.querySelector('.ic'); if (st === 'ok') ic.textContent = '✓'; else if (st === 'falta') ic.textContent = '!';
+    var sm = el.querySelector('.tx small:last-child'); if (sm && txt !== undefined) { sm.textContent = txt; sm.className = st === 'ok' ? 'ok' : (st === 'falta' ? 'erro' : ''); }
+  }
+
+  // botões Anexar / Não tem (os dois estados)
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-anexar]');
+    if (b) { alvo = b.closest('.doc'); arq.value = ''; arq.click(); return; }
+    b = e.target.closest('[data-naotem]');
+    if (!b) return;
+    var el = b.closest('.doc'), tipo = el.dataset.tipo, marcar = b.dataset.naotem === '1';
+    if (ESTADO === 'nova') {
+      if (marcar) { naoTem[tipo] = true; delete fila[tipo]; marcaDoc(el, '', 'Marcado como "não tem"'); el.querySelector('.ic').textContent = '–'; b.textContent = 'Afinal, tem'; b.dataset.naotem = '0'; }
+      else { delete naoTem[tipo]; marcaDoc(el, '', el.dataset.dica || ''); b.textContent = 'Não tem'; b.dataset.naotem = '1'; }
+      return;
+    }
+    var fd = new FormData(); fd.append('tipo', tipo); if (!marcar) fd.append('desfazer', '1');
+    fetch(URL_FICHA + '/naotem', {method: 'POST', body: fd}).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { toast(j.erro || 'Não deu.'); return; }
+      location.reload();
+    }).catch(function () { toast('Sem conexão. Tente de novo.'); });
+  });
+
+  arq.addEventListener('change', function () {
+    if (!alvo || !arq.files.length) return;
+    var el = alvo, tipo = el.dataset.tipo, file = arq.files[0];
+    if (file.size > 15 * 1024 * 1024 && !/^image\//.test(file.type)) { toast('Arquivo acima de 15 MB. Mande em PDF menor ou foto.'); return; }
+    if (ESTADO === 'nova') {
+      var ba = el.querySelector('[data-anexar]');
+      fila[tipo] = (ba.dataset.modo === 'trocar' ? [] : (fila[tipo] || [])).concat([file]); delete naoTem[tipo];
+      var nt = el.querySelector('[data-naotem]'); if (nt) { nt.textContent = 'Não tem'; nt.dataset.naotem = '1'; }
+      marcaDoc(el, 'ok', fila[tipo].map(function (f) { return f.name; }).join(', ') + ' · sobe ao enviar');
+      ba.className = 'bt cinza'; ba.dataset.modo = 'trocar'; ba.textContent = 'Trocar';
+      if (!el.querySelector('[data-mais]')) { var m = document.createElement('button'); m.type = 'button'; m.className = 'bt cinza'; m.textContent = '+ outro arquivo'; m.setAttribute('data-mais', '1'); m.onclick = function () { ba.dataset.modo = 'mais'; ba.click(); }; ba.parentNode.appendChild(m); }
+      return;
+    }
+    prog(true, 'Enviando ' + el.querySelector('.tx b').firstChild.textContent.trim() + '…', file.name, 30);
+    subir(URL_FICHA + '/doc', tipo, file).then(function (j) {
+      prog(false);
+      if (!j.ok) { toast(j.erro || 'Não deu para enviar.'); return; }
+      marcaDoc(el, 'ok', (el.querySelector('.tx small.ok') ? el.querySelector('.tx small.ok').textContent + ', ' : '') + j.doc.nome);
+      var ba = el.querySelector('[data-anexar]'); ba.className = 'bt cinza'; ba.textContent = 'Mandar outro';
+      var nt = el.querySelector('[data-naotem]'); if (nt) nt.remove();
+      toast('Documento enviado.');
+      clearTimeout(AVISA_T); AVISA_T = setTimeout(function () { fetch(URL_FICHA + '/concluir', {method: 'POST', body: new FormData()}); }, 2500);
+      atualizaPill();
+    }).catch(function () { prog(false); toast('Sem conexão. Tente de novo.'); });
+  });
+
+  function atualizaPill() {
+    var faltam = 0;
+    document.querySelectorAll('.doc[data-obrig="1"]').forEach(function (d) { if (!d.classList.contains('ok')) faltam++; });
+    var p = document.querySelector('.cab .pill'), av = document.querySelector('.aviso.falta, .aviso.pago');
+    if (!p) return;
+    if (faltam) { p.className = 'pill falta'; p.textContent = 'Recebida · falta' + (faltam > 1 ? 'm ' : ' ') + faltam + ' documento' + (faltam > 1 ? 's' : ''); }
+    else { p.className = 'pill ok'; p.textContent = 'Recebida · documentos completos'; document.querySelectorAll('.passos span')[2].classList.add('on');
+      if (av) { av.className = 'card aviso pago'; av.innerHTML = '<b>Tudo certo! Ficha e documentos recebidos.</b>O Departamento Pessoal da Qualicontax já está com tudo para registrar a admissão.'; } }
+  }
+
+  if (ESTADO !== 'nova') return;
+
+  // formulário
+  document.querySelectorAll('.doc').forEach(function (d) { var s = d.querySelector('.tx small'); if (s) d.dataset.dica = s.textContent; });
+  var seg = document.getElementById('seg'), peric = document.getElementById('peric');
+  seg.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; seg.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); peric.value = b.dataset.v; });
+  document.getElementById('dias').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) b.classList.toggle('on'); });
+  var data = document.getElementById('data');
+  data.addEventListener('input', function () { var v = data.value.replace(/\D/g, '').slice(0, 8); if (v.length > 4) v = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4); else if (v.length > 2) v = v.slice(0, 2) + '/' + v.slice(2); data.value = v; });
+
+  var form = document.getElementById('f'), erro = document.getElementById('erroGeral');
+  function falha(m, campo) { erro.textContent = m; erro.classList.add('on'); erro.scrollIntoView({behavior: 'smooth', block: 'center'}); if (campo) { campo.classList.add('erro'); campo.focus(); } }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); erro.classList.remove('on'); form.querySelectorAll('.in.erro').forEach(function (i) { i.classList.remove('erro'); });
+    var nome = form.funcionario_nome.value.trim(), quem = form.enviado_nome.value.trim(), whats = form.enviado_whats.value.trim(), mail = form.enviado_email.value.trim();
+    if (nome.length < 5) return falha('Escreva o nome completo do funcionário.', form.funcionario_nome);
+    if (!quem) return falha('Diga o seu nome, para o escritório saber com quem falar.', form.enviado_nome);
+    if (!whats && !mail) return falha('Deixe um WhatsApp ou e-mail para contato.', form.enviado_whats);
+    var fd = new FormData(form);
+    document.querySelectorAll('#dias button.on').forEach(function (b) { fd.append('escala_dias', b.dataset.v); });
+    var bt = document.getElementById('enviar'); bt.disabled = true;
+    var tipos = Object.keys(fila).filter(function (t) { return fila[t].length; });
+    var total = tipos.reduce(function (n, t) { return n + fila[t].length; }, 0), feitos = 0, erros = [];
+    prog(true, 'Enviando a ficha…', '', 5);
+    fetch(URL_ENVIAR, {method: 'POST', body: fd}).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { prog(false); bt.disabled = false; return falha(j.erro || 'Não deu para enviar. Tente de novo.'); }
+      var urlFicha = j.url, seq = Promise.resolve();
+      tipos.forEach(function (t) {
+        fila[t].forEach(function (file) {
+          seq = seq.then(function () {
+            var nomeDoc = document.querySelector('.doc[data-tipo="' + t + '"] .tx b').firstChild.textContent.trim();
+            prog(true, 'Enviando ' + nomeDoc + '…', (feitos + 1) + ' de ' + total + ' · ' + file.name, 10 + 85 * feitos / Math.max(total, 1));
+            return subir(urlFicha + '/doc', t, file).then(function (r) { feitos++; if (!r.ok) erros.push(nomeDoc + ': ' + (r.erro || 'falhou')); }, function () { feitos++; erros.push(nomeDoc + ': sem conexão'); });
+          });
+        });
+      });
+      Object.keys(naoTem).forEach(function (t) {
+        seq = seq.then(function () { var f2 = new FormData(); f2.append('tipo', t); return fetch(urlFicha + '/naotem', {method: 'POST', body: f2}).catch(function () {}); });
+      });
+      return seq.then(function () {
+        var f3 = new FormData(); f3.append('nova', '1');
+        return fetch(urlFicha + '/concluir', {method: 'POST', body: f3}).catch(function () {});
+      }).then(function () {
+        prog(true, 'Pronto!', erros.length ? 'Alguns arquivos não subiram; você pode mandar de novo na próxima tela.' : 'Ficha enviada.', 100);
+        try { if (erros.length) sessionStorage.setItem('adm_erros', JSON.stringify(erros)); } catch (x) {}
+        setTimeout(function () { location.href = urlFicha; }, erros.length ? 1800 : 500);
+      });
+    }).catch(function () { prog(false); bt.disabled = false; falha('Sem conexão. Confira a internet e tente de novo.'); });
+  });
+})();
+(function () { try { var e = sessionStorage.getItem('adm_erros'); if (e) { sessionStorage.removeItem('adm_erros'); var t = document.getElementById('toast'); t.textContent = 'Não subiu: ' + JSON.parse(e).join('; ') + '. Toque em Anexar para mandar de novo.'; t.classList.add('on'); setTimeout(function () { t.classList.remove('on'); }, 7000); } } catch (x) {} })();
+</script>
+</body>
+</html>
